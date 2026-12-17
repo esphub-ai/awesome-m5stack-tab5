@@ -1,3 +1,225 @@
+diff --git a/bsp/tab5/CMakeLists.txt b/bsp/tab5/CMakeLists.txt
+index 3f8a113..ea17144 100644
+--- a/bsp/tab5/CMakeLists.txt
++++ b/bsp/tab5/CMakeLists.txt
+@@ -13,6 +13,7 @@ if(NOT IDF_TARGET STREQUAL "linux")
+                  esp_system esp_timer log freertos
+                  espressif__esp_codec_dev
+                  espressif__esp_lcd_touch espressif__esp_lcd_touch_st7123
++                 esp_lcd_st7121 espressif__esp_lcd_ili9881c espressif__esp_lcd_touch_gt911
+     )
+ else()
+     # Linux simulator: no hardware drivers, just expose headers
+diff --git a/bsp/tab5/display.c b/bsp/tab5/display.c
+index e0c4359..60bcc2a 100644
+--- a/bsp/tab5/display.c
++++ b/bsp/tab5/display.c
+@@ -24,6 +24,9 @@
+ #include "esp_lcd_mipi_dsi.h"
+ #include "esp_lcd_panel_rgb.h"
+ #include "esp_lcd_st7123.h"
++#include "esp_lcd_st7121.h"
++#include "esp_lcd_ili9881c.h"
++#include "touch.h"
+ #include "esp_ldo_regulator.h"
+ #include "driver/ledc.h"
+ #include "freertos/FreeRTOS.h"
+@@ -102,6 +105,9 @@ static const st7123_lcd_init_cmd_t s_st7123_init_cmds[] = {
+     {0x35, (uint8_t[]){0x00}, 1, 100},  // TE on
+ };
+ 
++// EspHub: ILI9881C init sequence from M5Stack's Tab5 BSP, copied next to this file at build time.
++#include "tab5_ili9881_init_data.c"
++
+ // ---------------------------------------------------------------------------
+ // Backlight
+ // ---------------------------------------------------------------------------
+@@ -161,6 +167,10 @@ static esp_err_t enable_dsi_phy_power(void)
+ esp_err_t tab5_display_init(void)
+ {
+     ESP_LOGI(TAG, "Initializing %dx%d MIPI DSI display (ST7123)", TAB5_DISPLAY_WIDTH, TAB5_DISPLAY_HEIGHT);
++    // EspHub: ST7121 and ILI9881C panels use M5Stack's Tab5 BSP settings; ST7123 is unchanged.
++    const tab5_panel_t panel = tab5_touch_panel();
++    const bool ili9881c = panel == TAB5_PANEL_ILI9881C;
++    const bool st7121 = panel == TAB5_PANEL_ST7121;
+ 
+     // Step 1: Backlight PWM
+     ESP_RETURN_ON_ERROR(backlight_init(), TAG, "Backlight init failed");
+@@ -173,7 +183,7 @@ esp_err_t tab5_display_init(void)
+         .bus_id             = 0,
+         .num_data_lanes     = TAB5_DSI_LANE_NUM,
+         .phy_clk_src        = MIPI_DSI_PHY_CLK_SRC_DEFAULT,
+-        .lane_bit_rate_mbps = TAB5_DSI_LANE_BITRATE_MBPS,
++        .lane_bit_rate_mbps = ili9881c ? 730 : TAB5_DSI_LANE_BITRATE_MBPS,
+     };
+     ESP_RETURN_ON_ERROR(esp_lcd_new_dsi_bus(&bus_cfg, &s_dsi_bus), TAG, "DSI bus create failed");
+     ESP_LOGI(TAG, "DSI bus created: %d lanes @ %d Mbps", TAB5_DSI_LANE_NUM, TAB5_DSI_LANE_BITRATE_MBPS);
+@@ -190,7 +200,7 @@ esp_err_t tab5_display_init(void)
+     esp_lcd_dpi_panel_config_t dpi_cfg = {
+         .virtual_channel    = 0,
+         .dpi_clk_src        = MIPI_DSI_DPI_CLK_SRC_DEFAULT,
+-        .dpi_clock_freq_mhz = TAB5_DSI_DPI_CLK_MHZ,
++        .dpi_clock_freq_mhz = ili9881c ? 60 : TAB5_DSI_DPI_CLK_MHZ,
+         .pixel_format       = LCD_COLOR_PIXEL_FORMAT_RGB565,
+         .num_fbs            = 1,
+         .video_timing = {
+@@ -205,6 +215,18 @@ esp_err_t tab5_display_init(void)
+         },
+         .flags.use_dma2d = true,
+     };
++    if (ili9881c) {
++        dpi_cfg.video_timing.hsync_back_porch  = 140;
++        dpi_cfg.video_timing.hsync_pulse_width = 40;
++        dpi_cfg.video_timing.hsync_front_porch = 40;
++        dpi_cfg.video_timing.vsync_back_porch  = 20;
++        dpi_cfg.video_timing.vsync_pulse_width = 4;
++        dpi_cfg.video_timing.vsync_front_porch = 20;
++    } else if (st7121) {
++        dpi_cfg.video_timing.vsync_back_porch  = 24;
++        dpi_cfg.video_timing.vsync_pulse_width = 20;
++        dpi_cfg.video_timing.vsync_front_porch = 200;
++    }
+ 
+     // Step 6: ST7123 panel with vendor init commands
+     st7123_vendor_config_t vendor_cfg = {
+@@ -217,15 +239,31 @@ esp_err_t tab5_display_init(void)
+         },
+     };
+ 
++    st7121_vendor_config_t st7121_cfg = {  // NULL init_cmds: the driver's own sequence
++        .mipi_config = { .dsi_bus = s_dsi_bus, .dpi_config = &dpi_cfg },
++    };
++    ili9881c_vendor_config_t ili9881c_cfg = {
++        .init_cmds      = tab5_lcd_ili9881c_specific_init_code_default,
++        .init_cmds_size = sizeof(tab5_lcd_ili9881c_specific_init_code_default) /
++                          sizeof(tab5_lcd_ili9881c_specific_init_code_default[0]),
++        .mipi_config = { .dsi_bus = s_dsi_bus, .dpi_config = &dpi_cfg, .lane_num = TAB5_DSI_LANE_NUM },
++    };
++
+     esp_lcd_panel_dev_config_t panel_cfg = {
+-        .bits_per_pixel = 24,  // BSP uses 24 (RGB888 for panel dev config)
++        .bits_per_pixel = ili9881c ? 16 : 24,  // BSP uses 24 (RGB888 for panel dev config)
+         .rgb_ele_order  = LCD_RGB_ELEMENT_ORDER_RGB,
+         .data_endian    = LCD_RGB_DATA_ENDIAN_LITTLE,
+         .reset_gpio_num = -1,  // Reset via IO expander
+-        .vendor_config  = &vendor_cfg,
++        .vendor_config  = ili9881c ? (void *)&ili9881c_cfg : st7121 ? (void *)&st7121_cfg : (void *)&vendor_cfg,
+     };
+ 
+-    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_st7123(s_panel_io, &panel_cfg, &s_panel), TAG, "ST7123 panel create failed");
++    if (ili9881c) {
++        ESP_RETURN_ON_ERROR(esp_lcd_new_panel_ili9881c(s_panel_io, &panel_cfg, &s_panel), TAG, "ILI9881C panel create failed");
++    } else if (st7121) {
++        ESP_RETURN_ON_ERROR(esp_lcd_new_panel_st7121(s_panel_io, &panel_cfg, &s_panel), TAG, "ST7121 panel create failed");
++    } else {
++        ESP_RETURN_ON_ERROR(esp_lcd_new_panel_st7123(s_panel_io, &panel_cfg, &s_panel), TAG, "ST7123 panel create failed");
++    }
+     ESP_RETURN_ON_ERROR(esp_lcd_panel_reset(s_panel), TAG, "Panel reset failed");
+     ESP_RETURN_ON_ERROR(esp_lcd_panel_init(s_panel), TAG, "Panel init failed");
+     ESP_RETURN_ON_ERROR(esp_lcd_panel_disp_on_off(s_panel, true), TAG, "Display on failed");
+diff --git a/bsp/tab5/touch.c b/bsp/tab5/touch.c
+index d781279..8abf5c0 100644
+--- a/bsp/tab5/touch.c
++++ b/bsp/tab5/touch.c
+@@ -11,14 +11,74 @@
+ #include "esp_log.h"
+ #include "esp_check.h"
+ #include "esp_lcd_touch_st7123.h"
++#include "esp_lcd_touch_gt911.h"
+ #include "esp_lcd_panel_io.h"
+ 
+ static const char *TAG = "tab5_touch";
+ 
+ static esp_lcd_touch_handle_t s_touch = NULL;
++static tab5_panel_t s_panel = TAB5_PANEL_ST7123;
++
++// EspHub: detect the panel as M5Stack's Tab5 BSP does (M5Tab5-UserDemo 47f05d01, m5stack_tab5.c,
++// bsp_detect_display_type): a GT911 at 0x14 means an ILI9881C panel; otherwise the touch controller
++// at 0x55 reports firmware 1 on ST7121 and 3 on ST7123 (ST7123 for any other answer); no touch
++// controller at all means ILI9881C.
++tab5_panel_t tab5_touch_detect_panel(i2c_master_bus_handle_t i2c_bus)
++{
++    if (!i2c_bus) return s_panel;
++    if (i2c_master_probe(i2c_bus, ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP, 50) == ESP_OK ||
++        i2c_master_probe(i2c_bus, 0x55, 50) != ESP_OK) {
++        s_panel = TAB5_PANEL_ILI9881C;
++    } else {
++        s_panel = TAB5_PANEL_ST7123;
++        esp_lcd_panel_io_handle_t io = NULL;
++        esp_lcd_panel_io_i2c_config_t io_cfg = {
++            .dev_addr = 0x55,
++            .control_phase_bytes = 1,
++            .lcd_cmd_bits = 16,
++            .flags.disable_control_phase = 1,
++            .scl_speed_hz = 100000,
++        };
++        uint8_t fw_version = 0;
++        if (esp_lcd_new_panel_io_i2c_v2(i2c_bus, &io_cfg, &io) == ESP_OK) {
++            if (esp_lcd_panel_io_rx_param(io, 0x0000, &fw_version, 1) == ESP_OK && fw_version == 1) {
++                s_panel = TAB5_PANEL_ST7121;
++            }
++            esp_lcd_panel_io_del(io);
++        }
++    }
++    ESP_LOGI(TAG, "Panel: %s", s_panel == TAB5_PANEL_ILI9881C ? "ILI9881C (GT911 touch)"
++                               : s_panel == TAB5_PANEL_ST7121 ? "ST7121" : "ST7123");
++    return s_panel;
++}
++
++tab5_panel_t tab5_touch_panel(void)
++{
++    return s_panel;
++}
+ 
+ esp_err_t tab5_touch_init(i2c_master_bus_handle_t i2c_bus)
+ {
++    if (s_panel == TAB5_PANEL_ILI9881C) {
++        // EspHub: ILI9881C units have a GT911 at its backup address, set up as M5Stack's BSP does.
++        esp_lcd_panel_io_handle_t gt_io = NULL;
++        esp_lcd_panel_io_i2c_config_t gt_io_cfg = ESP_LCD_TOUCH_IO_I2C_GT911_CONFIG();
++        gt_io_cfg.dev_addr = ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP;
++        gt_io_cfg.scl_speed_hz = TAB5_I2C_FREQ_HZ;
++        const esp_lcd_touch_config_t gt_cfg = {
++            .x_max = TAB5_DISPLAY_WIDTH,
++            .y_max = TAB5_DISPLAY_HEIGHT,
++            .rst_gpio_num = -1,
++            .int_gpio_num = TAB5_TOUCH_INT_GPIO,
++        };
++        ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_i2c_v2(i2c_bus, &gt_io_cfg, &gt_io),
++                            TAG, "GT911 panel IO create failed");
++        ESP_RETURN_ON_ERROR(esp_lcd_touch_new_i2c_gt911(gt_io, &gt_cfg, &s_touch),
++                            TAG, "GT911 touch create failed");
++        ESP_LOGI(TAG, "GT911 touch initialized (I2C 0x%02x)", ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP);
++        return ESP_OK;
++    }
++
+     ESP_LOGI(TAG, "Initializing ST7123 touch (I2C 0x55, INT=GPIO%d)", TAB5_TOUCH_INT_GPIO);
+ 
+     // Create I2C panel IO for touch controller
+diff --git a/bsp/tab5/touch.h b/bsp/tab5/touch.h
+index d946d55..6d8b25d 100644
+--- a/bsp/tab5/touch.h
++++ b/bsp/tab5/touch.h
+@@ -13,6 +13,19 @@
+ 
+ #define TAB5_TOUCH_MAX_POINTS 5
+ 
++/** EspHub: Tab5 units ship with one of three panels, told apart by their touch controller. */
++typedef enum {
++    TAB5_PANEL_ST7123,
++    TAB5_PANEL_ST7121,
++    TAB5_PANEL_ILI9881C,  /* GT911 touch */
++} tab5_panel_t;
++
++/** Detect the panel (after the LCD/touch reset, before tab5_display_init()). */
++tab5_panel_t tab5_touch_detect_panel(i2c_master_bus_handle_t i2c_bus);
++
++/** The panel found by tab5_touch_detect_panel() (ST7123 if it has not run). */
++tab5_panel_t tab5_touch_panel(void);
++
+ typedef struct {
+     uint16_t x;
+     uint16_t y;
 diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
 index fa0c232..085478a 100644
 --- a/main/CMakeLists.txt
@@ -30,7 +252,7 @@ index 227e768..2ff553f 100644
  
  // ---------------------------------------------------------------------------
 diff --git a/main/idf_component.yml b/main/idf_component.yml
-index 243410a..a92bdc8 100644
+index 243410a..abbaba5 100644
 --- a/main/idf_component.yml
 +++ b/main/idf_component.yml
 @@ -1,6 +1,7 @@
@@ -60,7 +282,7 @@ index 243410a..a92bdc8 100644
    # USB Host CDC-ACM driver — TT #620 W2.  Replaces M5-Bus UART as the
    # Tab5↔K144 control transport.  K144 enumerates as a composite USB
    # gadget (ADB + CDC-ACM + UAC1, see scripts/k144/usb-tinker.sh), Tab5
-@@ -30,4 +31,7 @@ dependencies:
+@@ -30,4 +31,10 @@ dependencies:
    # USB Host UAC driver — TT #620 W5.  Direct mic+speaker streaming
    # to/from the K144 UAC1 endpoint, replaces the base64-ADPCM-over-UART
    # ext_pcm pump.  Native 16 kHz mono PCM in both directions.
@@ -69,6 +291,9 @@ index 243410a..a92bdc8 100644
 +  # EspHub: esp_video's dependencies, pinned the same way.
 +  espressif/esp_h264: 1.5.2
 +  espressif/cmake_utilities: 0.5.3
++  # EspHub: the other Tab5 panels, at the versions M5Stack's Tab5 BSP uses.
++  espressif/esp_lcd_ili9881c: ==1.0.1
++  espressif/esp_lcd_touch_gt911: ==1.1.3
 diff --git a/main/ota.c b/main/ota.c
 index f7dc905..4c00584 100644
 --- a/main/ota.c
@@ -114,6 +339,19 @@ index f7dc905..4c00584 100644
      nvs_handle_t h;
      esp_err_t err = nvs_open(OTA_NVS_NS, NVS_READWRITE, &h);
      if (err != ESP_OK) return ESP_ERR_NOT_FOUND;  /* no NS yet == nothing pending */
+diff --git a/main/service_display.c b/main/service_display.c
+index 04a7b03..7c89cf1 100644
+--- a/main/service_display.c
++++ b/main/service_display.c
+@@ -16,6 +16,8 @@ extern i2c_master_bus_handle_t tab5_get_i2c_bus(void);
+ 
+ esp_err_t display_service_init(void)
+ {
++    /* EspHub: pick the panel driver from the touch controller first */
++    tab5_touch_detect_panel(tab5_get_i2c_bus());
+     esp_err_t ret = tab5_display_init();
+     if (ret != ESP_OK) {
+         ESP_LOGE(TAG, "Display init failed: %s", esp_err_to_name(ret));
 diff --git a/main/service_storage.c b/main/service_storage.c
 index 2ecdf02..657fe2c 100644
 --- a/main/service_storage.c
