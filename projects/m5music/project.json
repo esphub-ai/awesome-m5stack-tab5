@@ -1,0 +1,10 @@
+{
+  "id": "00000000-0000-4000-8000-000000000000",
+  "name": "M5Music",
+  "description": "EspHub port of Fangbrbr/M5MusicTab5 (commit 79e752b6) for M5Stack Tab5. Draft.",
+  "boards": [
+    "m5stack/tab5"
+  ],
+  "upstream": "https://github.com/Fangbrbr/M5MusicTab5/tree/79e752b6e8f919c8b0cca42819581f110b477fff",
+  "author_id": "fangbrbr"
+}
