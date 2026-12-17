@@ -1,0 +1,14 @@
+{
+  "name": "Tab5 Factory Demo",
+  "description": "EspHub port of m5stack/M5Tab5-UserDemo (commit 47f05d01) for M5Stack Tab5. M5Stack's Tab5 factory firmware: an interactive hardware map with tests for the microphones, recording, music playback, camera, IMU, RTC, power monitor, GPIO, I2C scan, RS-485 monitor and SD card, plus backlight, volume, sleep and power-off controls. Its open Wi-Fi hotspot and Hello page stay, and the board also joins the networks saved in EspHub. Tab5 (ESP32-P4 v1.x) only; Tab5X is not supported.",
+  "boards": ["m5stack/tab5"],
+  "upstream": "https://github.com/m5stack/M5Tab5-UserDemo/tree/47f05d01d677fab15d5df884feae57b3e4642dca/platforms/tab5",
+  "tags": ["factory"],
+  "author_id": "m5stack",
+  "images": [
+    { "file": "images/cover.png", "is_cover": true },
+    { "file": "images/i2c-scan.png" },
+    { "file": "images/rtc-setting.png" },
+    { "file": "images/gpio-test.png" }
+  ]
+}
