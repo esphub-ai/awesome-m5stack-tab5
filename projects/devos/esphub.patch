@@ -1,0 +1,147 @@
+diff --git a/components/devos_net/CMakeLists.txt b/components/devos_net/CMakeLists.txt
+index 875c2e9..2fed79d 100644
+--- a/components/devos_net/CMakeLists.txt
++++ b/components/devos_net/CMakeLists.txt
+@@ -2,4 +2,5 @@ idf_component_register(
+     SRCS "devos_net.c"
+     INCLUDE_DIRS "."
+     REQUIRES devos_core devos_config devos_tailnet esp_wifi esp_event esp_netif esp_timer lwip nvs_flash
++    PRIV_REQUIRES eh_agent
+ )
+diff --git a/components/devos_net/devos_net.c b/components/devos_net/devos_net.c
+index 8c91cdf..49a917c 100644
+--- a/components/devos_net/devos_net.c
++++ b/components/devos_net/devos_net.c
+@@ -22,6 +22,7 @@
+ #include "freertos/semphr.h"
+ #include "lwip/sockets.h"
+ #include "lwip/netdb.h"
++#include "eh_agent.h"
+ static const char *TAG = "devos_net";
+ #else
+ #include <sys/types.h>
+@@ -389,6 +390,27 @@ static bool pick_known_network(char ssid[33], char pass[65])
+     return found;
+ }
+ 
++/* EspHub: add the networks saved in EspHub that devOS doesn't know yet, and take EspHub's password
++ * for the ones it does (EspHub learns every network devOS joins). Runs once, before Wi-Fi starts. */
++static void saved_import_esphub(void)
++{
++    eh_wifi_config_t nets[EH_WIFI_MAX];
++    int n = eh_wifi_list(nets, EH_WIFI_MAX);
++    bool changed = false;
++    lock();
++    for (int i = 0; i < n && i < EH_WIFI_MAX; i++) {
++        int k = saved_find_locked(nets[i].ssid);
++        if (k < 0 && s_saved.count < DEVOS_WIFI_MAX_SAVED) k = s_saved.count++;
++        else if (k < 0 || strcmp(s_saved.e[k].pass, nets[i].password) == 0) continue;
++        snprintf(s_saved.e[k].ssid, sizeof(s_saved.e[k].ssid), "%s", nets[i].ssid);
++        snprintf(s_saved.e[k].pass, sizeof(s_saved.e[k].pass), "%s", nets[i].password);
++        changed = true;
++    }
++    unlock();
++    memset(nets, 0, sizeof(nets));
++    if (changed) saved_persist();
++}
++
+ static int saved_count(void)
+ {
+     lock();
+@@ -560,6 +582,7 @@ static void on_got_ip(const esp_netif_ip_info_t *ip)
+     ESP_LOGI(TAG, "Wi-Fi connected to '%s', IP %s", s_target_ssid, s_st.ip);
+ 
+     saved_remember(s_target_ssid, s_target_pass);
++    if (s_target_user) eh_wifi_add(s_target_ssid, s_target_pass, false);   /* EspHub: share it */
+     s_target_user = false;
+     s_attempts = 0;
+     s_backoff_idx = 0;
+@@ -613,6 +636,7 @@ static void wifi_worker(void *arg)
+             break;
+         case CMD_FORGET: {
+             saved_remove(c.net.ssid);
++            eh_wifi_remove(c.net.ssid);     /* EspHub: or the next boot imports it again */
+             devos_wifi_state_t st = get_state();
+             if (strcmp(c.net.ssid, s_target_ssid) == 0 &&
+                 (st == DEVOS_WIFI_STATE_CONNECTED || st == DEVOS_WIFI_STATE_CONNECTING)) {
+@@ -678,6 +702,7 @@ int devos_net_init(void)
+     s_cmdq = xQueueCreate(12, sizeof(wifi_cmd_t));
+     if (!s_lock || !s_cmdq) return -1;
+     saved_load();
++    saved_import_esphub();
+ 
+     esp_err_t err = esp_netif_init();
+     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+diff --git a/components/devos_ota/devos_ota.c b/components/devos_ota/devos_ota.c
+index d75db16..421830b 100644
+--- a/components/devos_ota/devos_ota.c
++++ b/components/devos_ota/devos_ota.c
+@@ -14,7 +14,7 @@
+ #define MANIFEST_MAX 4096
+ 
+ static char s_feed[DEVOS_OTA_FEED_MAX] = DEVOS_OTA_DEFAULT_FEED;
+-static char s_report[200] = "Not checked yet";
++static char s_report[200] = "Updates are installed by EspHub";   /* EspHub: was "Not checked yet" */
+ static char s_ver[32] = "";
+ static char s_url[256] = "";
+ static char s_sha[65] = "";
+@@ -301,6 +301,7 @@ static int start_job(ota_job_t job)
+ 
+ void devos_ota_mark_boot_ok(void)
+ {
++    return;   /* EspHub: the EspHub Bootloader owns the OTA data, see devos_ota_check() */
+     const esp_partition_t *run = esp_ota_get_running_partition();
+     esp_ota_img_states_t st;
+     if (run && esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY) {
+@@ -644,6 +645,10 @@ bool devos_ota_busy(void)
+ 
+ int devos_ota_check(void)
+ {
++    /* EspHub: updates come from EspHub, which installs them from the EspHub Bootloader. devOS
++     * never checks a feed or writes the app slots. */
++    snprintf(s_report, sizeof(s_report), "Updates are installed by EspHub");
++    return -1;
+     if (devos_ota_busy()) return -1;
+     if (!strstr(s_feed, "://")) {
+         snprintf(s_report, sizeof(s_report), "Bad feed URL");
+@@ -662,6 +667,7 @@ int devos_ota_check(void)
+ 
+ int devos_ota_apply(void)
+ {
++    return -1;   /* EspHub: see devos_ota_check() */
+     if (s_state != DEVOS_OTA_AVAILABLE || !s_url[0]) return -1;
+     s_state = DEVOS_OTA_DOWNLOADING;
+     s_progress = 0;
+diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
+index 5aa02f4..6fee390 100644
+--- a/main/CMakeLists.txt
++++ b/main/CMakeLists.txt
+@@ -92,3 +92,6 @@ idf_component_register(
+ )
+ 
+ target_compile_options(${COMPONENT_LIB} PRIVATE -Wno-format-truncation)
++
++# EspHub's entry point starts the agent, then calls this app_main under its own name.
++set_source_files_properties(main.c PROPERTIES COMPILE_DEFINITIONS "app_main=tab5_devos_main")
+diff --git a/main/main.c b/main/main.c
+index a9345e1..56b00b2 100644
+--- a/main/main.c
++++ b/main/main.c
+@@ -776,15 +776,9 @@ void app_main(void)
+     /* Initialize NVS early: persistent config (OTA feed, Tailscale auth key,
+      * SSH keys) opens the "nvs" partition, and nvs_open() fails with
+      * ESP_ERR_NVS_NOT_INITIALIZED until this runs. Kept non-fatal so a corrupt
+-     * or version-bumped partition can't block boot. */
++     * or version-bumped partition can't block boot. EspHub keeps its
++     * registration and saved networks in NVS: never erase it. */
+     esp_err_t nvs_ret = nvs_flash_init();
+-    if (nvs_ret == ESP_ERR_NVS_NO_FREE_PAGES || nvs_ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+-        printf("[devOS] NVS needs erase (%s); reformatting nvs partition...\n",
+-               esp_err_to_name(nvs_ret));
+-        if (nvs_flash_erase() == ESP_OK) {
+-            nvs_ret = nvs_flash_init();
+-        }
+-    }
+     if (nvs_ret != ESP_OK) {
+         printf("[devOS] Warning: nvs_flash_init failed (%s); config will not persist\n",
+                esp_err_to_name(nvs_ret));

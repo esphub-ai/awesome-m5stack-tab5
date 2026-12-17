@@ -12,10 +12,11 @@ EspHub projects and firmware examples for the [M5Stack Tab5](https://esphub.ai/b
 
 Tab5's ESP32-P4 has no radio. Wi-Fi runs on the on-board ESP32-C6 through ESP-Hosted over 4-bit SDIO (CLK 12, CMD 13, D0-D3 11/10/9/8, C6 enable GPIO15), so a project adds `espressif/esp_hosted` and `espressif/esp_wifi_remote` and powers the C6 (`WLAN_PWR_EN`, P0 of the PI4IOE5V6408 at 0x44). Tab5X (ESP32-P4 v3.x) is a different board and is not supported here.
 
-## Projects (1)
+## Projects (2)
 
 | Project | Slug | Board | EspHub project ID |
 |---|---|---|---|
+| [devOS](projects/devos/) | devos | m5stack/tab5 | `3d5451b8-9412-4f0f-890c-d16585f41087` |
 | [Tab5 Factory Demo](projects/tab5-factory-demo/) | tab5-factory-demo | m5stack/tab5 | `33bc0f6e-40ad-4b66-b74c-42c3c7f9869c` |
 
 ## Build the EspHub app
@@ -31,6 +32,8 @@ sha256sum -c app.sha256
 ```
 
 The resulting `app.bin` needs an EspHub Bootloader installation. It contains no bootloader or partition table. Use EspHub to install it.
+
+By default a project gets an 8 MiB app slot followed by a LittleFS `data` partition. A project that needs a larger app slot or its own data partitions declares them in `projects/<slug>/partitions.json`: `app_slot_size` (a multiple of 64 KiB) and up to 15 data partitions (`label`, `subtype`, `size` in multiples of 4 KiB, and `"image": true` for a partition whose image the build generates with `FLASH_IN_PROJECT`). Together they replace the tail from `0x220000`, so they must fit in its 14,548,992 bytes. The build then also writes the partition images to `partitions/<label>.bin` next to `app.bin`, and EspHub installs them with the app.
 
 ## Return to EspHub Bootloader
 
