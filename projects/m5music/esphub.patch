@@ -29,6 +29,23 @@ index 6f4e68e..502bf2f 100644
  dependencies:
 -  espressif/esp_lcd_st7701: ^1
 +  espressif/esp_lcd_st7701: ==1.1.5
+diff --git a/components/engine_gui/engine_gui.c b/components/engine_gui/engine_gui.c
+index eff664f..63f61fd 100644
+--- a/components/engine_gui/engine_gui.c
++++ b/components/engine_gui/engine_gui.c
+@@ -1275,10 +1275,12 @@ esp_err_t engine_gui_init(void)
+ 
+     /* 禁止在此重跑 esp_lcd_panel_init：热复位时 GDMA 脏，重建链表触发
+      * Store access fault 并陷入崩溃-重启循环；GRAM 残留靠上方电源级重启 */
++#if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH /* EspHub: no coredump partition */
+     if (reset_reason != ESP_RST_POWERON && esp_core_dump_image_check() == ESP_OK) {
+         /* 上次以崩溃结束：清除 coredump 避免分区残留 */
+         esp_core_dump_image_erase();
+     }
++#endif
+ 
+     lvgl_port_cfg_t lvgl_port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
+     lvgl_port_cfg.task_priority = 10;
 diff --git a/components/service_i18n/CMakeLists.txt b/components/service_i18n/CMakeLists.txt
 index 74b54c5..335d333 100644
 --- a/components/service_i18n/CMakeLists.txt
