@@ -61,6 +61,7 @@ test("repository passes full manifest and entrypoint validation", async () => {
     "devos",
     "gps-navigator",
     "tab5-factory-demo",
+    "tinkertab",
     "webradio",
   ];
   assert.deepEqual(
