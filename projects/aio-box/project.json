@@ -1,0 +1,31 @@
+{
+  "id": "95974b60-4109-4a5d-af27-7ec32130c590",
+  "name": "Tab5 AIO Box",
+  "description": "EspHub port of zhaoker/M5stack_Tab5_AIO_box (commit f052e25b) for M5Stack Tab5. An all-in-one landscape toolbox: an SSH terminal for saved servers (password login, PTY shell, ANSI colors, UTF-8 and CJK text, pinyin input), Wi-Fi management with scan, saved networks and auto-connect, a TF-card file manager with text and image viewers and EXIF info, a web file manager over Wi-Fi, USB flash drive access, WAV playback, battery status, three-finger screenshots, a configurable screensaver and an English, Simplified or Traditional Chinese UI. The optional Tab5 Keyboard on ExtPort1 types into the terminal and forms. Networks saved in EspHub are added before the first connection, and networks saved in the app are shared with EspHub. The firmware's own OTA and factory updater are off; EspHub installs updates. MP3 and FLAC playback needs ESP-ADF, which this build does not include. Tab5 (ESP32-P4 v1.x) only; Tab5X is not supported.",
+  "boards": [
+    "m5stack/tab5"
+  ],
+  "upstream": "https://github.com/zhaoker/M5stack_Tab5_AIO_box/tree/f052e25b189ea76b2138fabc0e066162c06603ac",
+  "tags": [
+    "ssh",
+    "terminal",
+    "file-manager",
+    "wifi"
+  ],
+  "author_id": "esphub",
+  "images": [
+    {
+      "file": "images/cover.png",
+      "is_cover": true
+    },
+    {
+      "file": "images/ssh-terminal.png"
+    },
+    {
+      "file": "images/wifi.png"
+    },
+    {
+      "file": "images/file-manager.png"
+    }
+  ]
+}

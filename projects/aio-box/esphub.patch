@@ -1,0 +1,228 @@
+diff --git a/components/m5stack_tab5/idf_component.yml b/components/m5stack_tab5/idf_component.yml
+index e8974b7..70e83ac 100644
+--- a/components/m5stack_tab5/idf_component.yml
++++ b/components/m5stack_tab5/idf_component.yml
+@@ -1,9 +1,9 @@
+ dependencies:
+-  esp_lcd_ili9881c: ^1.0.0
+-  espressif/esp_lcd_st7703: ^1.0.1
+-  espressif/esp_lcd_touch_st7123: ^1.0.0
+-  espressif/esp_codec_dev: ^1.3.0
++  esp_lcd_ili9881c: "==1.1.0"
++  espressif/esp_lcd_st7703: "==1.0.5"
++  espressif/esp_lcd_touch_st7123: "==1.0.2"
++  espressif/esp_codec_dev: "==1.5.10"
+   # lvgl/lvgl: ^8.4
+   # espressif/esp_lvgl_port: ^2.5.0
+-  espressif/esp_lcd_touch_gt911: ^1.1.1~2
+-  espressif/usb_host_hid: ^1.0.3
++  espressif/esp_lcd_touch_gt911: "==1.2.0~2"
++  espressif/usb_host_hid: "==1.2.0"
+diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
+index 1dfb3f2..d0d1a4e 100644
+--- a/main/CMakeLists.txt
++++ b/main/CMakeLists.txt
+@@ -104,7 +104,11 @@ idf_component_register(
+         usb_host_msc
+         esp_tinyusb
+         libssh_esp32
++        eh_agent
+         ${app_adf_requires}
+ )
+ 
++# EspHub's entry point starts the agent, then calls this app_main under this name.
++set_source_files_properties(main.c PROPERTIES COMPILE_DEFINITIONS "app_main=aio_box_main")
++
+ target_compile_options(${COMPONENT_LIB} PRIVATE -include app_config.h -Wno-bidi-chars)
+diff --git a/main/idf_component.yml b/main/idf_component.yml
+index 8aecf69..b8673f8 100644
+--- a/main/idf_component.yml
++++ b/main/idf_component.yml
+@@ -6,5 +6,10 @@ dependencies:
+   espressif/esp_hosted: "==1.4.0"
+   espressif/esp_wifi_remote: "==0.8.5"
+   espressif/eppp_link: "==1.1.4"
+-  usb_host_msc: "^1.1.1"
+-  espressif/esp_tinyusb: "^2.0.0"
++  usb_host_msc: "==1.2.0"
++  espressif/esp_tinyusb: "==2.2.0"
++  # EspHub: pin the transitive components to the versions in upstream's dependencies.lock.
++  espressif/tinyusb: "==0.19.0~3"
++  espressif/esp_lcd_touch: "==1.2.1"
++  espressif/esp_serial_slave_link: "==1.1.2"
++  espressif/cmake_utilities: "==0.5.3"
+diff --git a/main/main.c b/main/main.c
+index 43dc5e9..b487120 100644
+--- a/main/main.c
++++ b/main/main.c
+@@ -137,16 +137,16 @@ void app_main(void)
+     lvgl_port_cfg_t lvgl_port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
+ 
+     /* ── NVS Flash 初始化（WiFi/配置持久化依赖） ── */
+-    esp_err_t ret = nvs_flash_init();
+-    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+-        ESP_ERROR_CHECK(nvs_flash_erase());
+-        ret = nvs_flash_init();
+-    }
+-    ESP_ERROR_CHECK(ret);
++    /* EspHub keeps its registration and saved networks in NVS: never erase it. */
++    ESP_ERROR_CHECK(nvs_flash_init());
+     mem_diag_checkpoint("after nvs_flash_init");
+ 
+     /* ── 事件循环（esp_wifi 依赖） ── */
+-    ESP_ERROR_CHECK(esp_event_loop_create_default());
++    /* EspHub's eh_agent_start() has already created the default event loop. */
++    esp_err_t loop_ret = esp_event_loop_create_default();
++    if (loop_ret != ESP_ERR_INVALID_STATE) {
++        ESP_ERROR_CHECK(loop_ret);
++    }
+     mem_diag_checkpoint("after event loop");
+ 
+     /* ── 服务器配置初始化 ── */
+diff --git a/main/ota_update/ota_update_service.c b/main/ota_update/ota_update_service.c
+index 6b0b9ca..1da80f7 100644
+--- a/main/ota_update/ota_update_service.c
++++ b/main/ota_update/ota_update_service.c
+@@ -111,6 +111,9 @@ static void set_error(const char *message)
+ 
+ static bool partition_scheme_supports_internal_ota(void)
+ {
++    /* EspHub: the EspHub Bootloader installs and updates apps. Keep this firmware's own OTA and
++     * factory updater off, as on a Launcher-style layout. */
++    return false;
+     const esp_partition_t *factory = esp_partition_find_first(
+         ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, "factory");
+     const esp_partition_t *main_app = esp_partition_find_first(
+@@ -673,7 +676,11 @@ esp_err_t ota_update_start_check(void)
+ {
+     ota_lock();
+     bool busy = s_check_task_running || s_download_task_running || s_updater_task_running;
++    bool launcher_mode = s_status.launcher_mode;
+     ota_unlock();
++    if (launcher_mode) {
++        return ESP_ERR_NOT_SUPPORTED;
++    }
+     if (busy) {
+         return ESP_ERR_INVALID_STATE;
+     }
+diff --git a/main/storage/usb_storage.c b/main/storage/usb_storage.c
+index 24fc03f..12a6078 100644
+--- a/main/storage/usb_storage.c
++++ b/main/storage/usb_storage.c
+@@ -18,6 +18,28 @@
+ #include "usb/msc_host_vfs.h"
+ #include "usb/usb_host.h"
+ 
++/* EspHub: upstream builds against a locally modified usb_host_msc. Map its two additions onto the
++ * published component: a drive without a readable file system is not mounted, and formatting lets
++ * FatFs pick FAT or exFAT for the drive's size instead of the format chosen in the menu. */
++typedef enum { MSC_HOST_VFS_FORMAT_FAT, MSC_HOST_VFS_FORMAT_EXFAT } msc_host_vfs_format_t;
++
++static esp_err_t msc_host_vfs_register_allow_unmounted(msc_host_device_handle_t device,
++                                                       const char *base_path,
++                                                       const esp_vfs_fat_mount_config_t *mount_config,
++                                                       msc_host_vfs_handle_t *vfs_handle)
++{
++    return msc_host_vfs_register(device, base_path, mount_config, vfs_handle);
++}
++
++static esp_err_t msc_host_vfs_format_ex(msc_host_device_handle_t device,
++                                        const esp_vfs_fat_mount_config_t *mount_config,
++                                        const msc_host_vfs_handle_t vfs_handle,
++                                        msc_host_vfs_format_t format)
++{
++    (void)format;
++    return msc_host_vfs_format(device, mount_config, vfs_handle);
++}
++
+ static const char *TAG = "usb_storage";
+ 
+ enum {
+diff --git a/main/wifi_manager.c b/main/wifi_manager.c
+index b21fafc..b78efd5 100644
+--- a/main/wifi_manager.c
++++ b/main/wifi_manager.c
+@@ -23,12 +23,15 @@
+ #include "freertos/semphr.h"
+ #include "freertos/task.h"
+ #include "mbedtls/platform_util.h"
++#include "eh_agent.h"
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+ 
+ static const char *TAG = "wifi_mgr";
+ 
++static void esphub_import_networks(void);
++
+ #define WIFI_CONNECTED_BIT     BIT0
+ #define WIFI_FAIL_BIT          BIT1
+ #define WIFI_MAX_RETRY         5
+@@ -524,6 +527,7 @@ esp_err_t wifi_manager_init(void)
+         return ESP_OK;
+     }
+ 
++    esphub_import_networks();
+     configure_c6_sdio_drive_capability();
+     bsp_set_wifi_power_enable(true);
+ 
+@@ -786,7 +790,7 @@ size_t wifi_manager_get_saved_networks(wifi_saved_network_t *out_networks, size_
+     return count;
+ }
+ 
+-esp_err_t wifi_manager_save_network(const char *ssid, const char *password)
++static esp_err_t store_network(const char *ssid, const char *password)
+ {
+     wifi_store_t store;
+     int index;
+@@ -816,6 +820,41 @@ esp_err_t wifi_manager_save_network(const char *ssid, const char *password)
+     return err;
+ }
+ 
++/* EspHub: networks saved here are shared with EspHub, whose Bootloader uses them for OTA. */
++esp_err_t wifi_manager_save_network(const char *ssid, const char *password)
++{
++    esp_err_t err = store_network(ssid, password);
++    if (err == ESP_OK) {
++        (void)eh_wifi_add(ssid, password, false);
++    }
++    return err;
++}
++
++/* EspHub: before the first connection, add the networks saved in EspHub to this list, or update
++ * their passwords. */
++static void esphub_import_networks(void)
++{
++    eh_wifi_config_t nets[EH_WIFI_MAX];
++    wifi_saved_network_t saved[WIFI_MAX_SAVED_NETWORKS];
++    int count = eh_wifi_list(nets, EH_WIFI_MAX);
++    size_t saved_count = wifi_manager_get_saved_networks(saved, WIFI_MAX_SAVED_NETWORKS);
++
++    for (int i = 0; i < count && i < EH_WIFI_MAX; ++i) {
++        bool same = false;
++        for (size_t j = 0; j < saved_count; ++j) {
++            if (strcmp(saved[j].ssid, nets[i].ssid) == 0) {
++                same = strcmp(saved[j].password, nets[i].password) == 0;
++                break;
++            }
++        }
++        if (!same && nets[i].ssid[0]) {
++            (void)store_network(nets[i].ssid, nets[i].password);
++        }
++    }
++    mbedtls_platform_zeroize(nets, sizeof(nets));
++    mbedtls_platform_zeroize(saved, sizeof(saved));
++}
++
+ esp_err_t wifi_manager_clear_saved_networks(void)
+ {
+     wifi_store_t store;
+@@ -869,6 +908,8 @@ esp_err_t wifi_manager_delete_network(const char *ssid)
+         }
+     }
+ 
++    /* EspHub: forget it there too, or the next boot imports it again. */
++    (void)eh_wifi_remove(ssid);
+     return ESP_OK;
+ }
+ 
