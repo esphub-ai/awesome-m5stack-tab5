@@ -57,6 +57,7 @@ test("repository passes full manifest and entrypoint validation", async () => {
   const { sdk, projects } = await validateRepo();
   assert.match(sdk.tag, /^v\d+\.\d+\.\d+/);
   const expectedSlugs = [
+    "cyberdeck",
     "devos",
     "tab5-factory-demo",
     "tinkertab",

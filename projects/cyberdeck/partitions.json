@@ -1,0 +1,11 @@
+{
+  "app_slot_size": 8388608,
+  "partitions": [
+    {
+      "label": "storage",
+      "type": "data",
+      "subtype": "fat",
+      "size": 6160384
+    }
+  ]
+}
