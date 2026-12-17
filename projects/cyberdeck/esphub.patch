@@ -12,6 +12,16 @@ index a84b225..9e548d6 100644
  
      time_t now = time(NULL);
      struct tm tm;
+diff --git a/components/deck_audio/idf_component.yml b/components/deck_audio/idf_component.yml
+index 5e7a819..cd5fcce 100644
+--- a/components/deck_audio/idf_component.yml
++++ b/components/deck_audio/idf_component.yml
+@@ -1,4 +1,4 @@
+ dependencies:
+   idf: ">=5.4"
+   # ES8388 driver and I2S data path, as used by Espressif's Tab5 BSP.
+-  espressif/esp_codec_dev: "~1.5"
++  espressif/esp_codec_dev: "1.5.11" # EspHub: pinned
 diff --git a/components/deck_hal/hal_tab5.cpp b/components/deck_hal/hal_tab5.cpp
 index 8095fbe..ad43584 100644
 --- a/components/deck_hal/hal_tab5.cpp
@@ -129,6 +139,41 @@ index 9bf005f..e4510ee 100644
      if (s_state != OTA_AVAILABLE) return;
      s_progress = 0;
      s_state    = OTA_DOWNLOADING;
+diff --git a/components/deck_portal/idf_component.yml b/components/deck_portal/idf_component.yml
+index 42fd017..2f877bc 100644
+--- a/components/deck_portal/idf_component.yml
++++ b/components/deck_portal/idf_component.yml
+@@ -1,3 +1,3 @@
+ dependencies:
+   idf: ">=5.4"
+-  espressif/mdns: "^1.8"
++  espressif/mdns: "1.16.0" # EspHub: pinned
+diff --git a/components/m5_tab5_component/idf_component.yml b/components/m5_tab5_component/idf_component.yml
+index 2e02588..a9fb3d4 100644
+--- a/components/m5_tab5_component/idf_component.yml
++++ b/components/m5_tab5_component/idf_component.yml
+@@ -2,7 +2,7 @@ description: Tab5 board support component for ESP-IDF
+ version: 0.1.0
+ dependencies:
+   espressif/esp_lcd_touch:
+-    version: "^1"
++    version: "1.2.1" # EspHub: pinned
+     public: true
+   espressif/i2c_bus:
+     version: ^1.5.0
+diff --git a/components/m5_tab5_component/src/lvgl_port/lvgl_port_disp.cpp b/components/m5_tab5_component/src/lvgl_port/lvgl_port_disp.cpp
+index 34f82c5..f978042 100644
+--- a/components/m5_tab5_component/src/lvgl_port/lvgl_port_disp.cpp
++++ b/components/m5_tab5_component/src/lvgl_port/lvgl_port_disp.cpp
+@@ -789,7 +789,7 @@ lv_display_t *lvgl_port_add_disp_dsi(const lvgl_disp_cfg_t *disp_cfg, const lvgl
+     // Register DPI panel callbacks
+     esp_lcd_dpi_panel_event_callbacks_t cbs = {};
+     if (dsi_cfg->flags.avoid_tearing) {
+-#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 0)
++#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 5) /* EspHub: IDF 5.5.4 still has on_refresh_done */
+         cbs.on_frame_buf_complete = dpi_panel_refresh_done_cb; /* renamed in IDF 5.5, same slot */
+ #else
+         cbs.on_refresh_done = dpi_panel_refresh_done_cb;
 diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
 index 9583cb8..c0ceec9 100644
 --- a/main/CMakeLists.txt
@@ -140,3 +185,14 @@ index 9583cb8..c0ceec9 100644
 +
 +# EspHub's entry point starts the agent, then calls DECK//OS's app_main under this name.
 +set_source_files_properties(main.c PROPERTIES COMPILE_DEFINITIONS "app_main=cyberdeck_main")
+diff --git a/main/idf_component.yml b/main/idf_component.yml
+index 50ce78e..abd04da 100644
+--- a/main/idf_component.yml
++++ b/main/idf_component.yml
+@@ -4,4 +4,5 @@ dependencies:
+   # Pinned to the versions M5Stack's Tab5 Keyboard demo was validated with.
+   lvgl/lvgl: "9.5.0"
+   espressif/esp_lvgl_port: "2.8.0~1"
+-  espressif/i2c_bus: "^1.5.1"
++  # EspHub: exact versions for the ranges, as resolved with ESP-IDF 5.5.4 on 2026-12-17.
++  espressif/i2c_bus: "1.5.2"
