@@ -18,6 +18,95 @@ index e8974b7..70e83ac 100644
 -  espressif/usb_host_hid: ^1.0.3
 +  espressif/esp_lcd_touch_gt911: "==1.2.0~2"
 +  espressif/usb_host_hid: "==1.2.0"
+diff --git a/components/m5stack_tab5/m5stack_tab5.c b/components/m5stack_tab5/m5stack_tab5.c
+index 132d67d..a095a20 100644
+--- a/components/m5stack_tab5/m5stack_tab5.c
++++ b/components/m5stack_tab5/m5stack_tab5.c
+@@ -310,26 +310,32 @@ void bsp_io_expander_pi4ioe_init(i2c_master_bus_handle_t bus_handle)
+     i2c_master_transmit(i2c_dev_handle_pi4ioe1, write_buf, 2, I2C_MASTER_TIMEOUT_MS);
+     write_buf[0] = PI4IO_REG_CHIP_RESET;
+     i2c_master_transmit_receive(i2c_dev_handle_pi4ioe1, write_buf, 1, read_buf, 1, I2C_MASTER_TIMEOUT_MS);
+-    write_buf[0] = PI4IO_REG_IO_DIR;
+-    write_buf[1] = 0b01111111;
+-    i2c_master_transmit(i2c_dev_handle_pi4ioe1, write_buf, 2, I2C_MASTER_TIMEOUT_MS);  // 0: input 1: output
+-    write_buf[0] = PI4IO_REG_OUT_H_IM;
+-    write_buf[1] = 0b00000000;
+-    i2c_master_transmit(i2c_dev_handle_pi4ioe1, write_buf, 2,
+-                        I2C_MASTER_TIMEOUT_MS);  // 使用到的引脚关闭 High-Impedance
++
++    /* EspHub: M5Tab5-UserDemo 0e54f8fc (factory firmware V0.5). The ST7121 panel's LCD_RST needs a
++     * 1.8 V high level, so P4 is never driven to 3.3 V: its output latch stays 0, it is an output
++     * only while reset is asserted, and an input with pull-up releases it. */
+     write_buf[0] = PI4IO_REG_PULL_SEL;
+     write_buf[1] = 0b01111111;
+     i2c_master_transmit(i2c_dev_handle_pi4ioe1, write_buf, 2,
+                         I2C_MASTER_TIMEOUT_MS);  // pull up/down select, 0 down, 1 up
+     write_buf[0] = PI4IO_REG_PULL_EN;
+     write_buf[1] = 0b01111111;
++    i2c_master_transmit(i2c_dev_handle_pi4ioe1, write_buf, 2, I2C_MASTER_TIMEOUT_MS);
+ 
+-    i2c_master_transmit(i2c_dev_handle_pi4ioe1, write_buf, 2,
+-                        I2C_MASTER_TIMEOUT_MS);  // P7 中断使能 0 enable, 1 disable
+-    /* Output Port Register P1(SPK_EN), P2(EXT5V_EN), P4(LCD_RST), P5(TP_RST), P6(CAM)RST 输出高电平 */
+     write_buf[0] = PI4IO_REG_OUT_SET;
+-    write_buf[1] = 0b01110110;
++    write_buf[1] = 0b01100110;
+     i2c_master_transmit(i2c_dev_handle_pi4ioe1, write_buf, 2, I2C_MASTER_TIMEOUT_MS);
++    write_buf[0] = PI4IO_REG_OUT_H_IM;
++    write_buf[1] = 0b00000000;
++    i2c_master_transmit(i2c_dev_handle_pi4ioe1, write_buf, 2, I2C_MASTER_TIMEOUT_MS);
++    write_buf[0] = PI4IO_REG_IO_DIR;
++    write_buf[1] = 0b01111111;
++    i2c_master_transmit(i2c_dev_handle_pi4ioe1, write_buf, 2, I2C_MASTER_TIMEOUT_MS);  // P4 output: reset low
++    vTaskDelay(pdMS_TO_TICKS(10));
++    write_buf[0] = PI4IO_REG_IO_DIR;
++    write_buf[1] = 0b01101111;
++    i2c_master_transmit(i2c_dev_handle_pi4ioe1, write_buf, 2, I2C_MASTER_TIMEOUT_MS);  // P4 input pull-up: release
++    vTaskDelay(pdMS_TO_TICKS(50));
+ 
+     /* */
+     i2c_device_config_t dev_cfg2 = {
+@@ -605,21 +611,38 @@ void bsp_reset_tp()
+     uint8_t write_buf[2] = {0};
+     uint8_t read_buf[1]  = {0};
+ 
++    /* EspHub: M5Tab5-UserDemo 0e54f8fc. LCD_RST (P4) keeps output latch 0: it is driven only to pull
++     * reset low and is released by switching it back to an input with pull-up, never pushed to 3.3 V. */
+     write_buf[0] = PI4IO_REG_OUT_SET;
+     i2c_master_transmit_receive(i2c_dev_handle_pi4ioe1, write_buf, 1, read_buf, 1, I2C_MASTER_TIMEOUT_MS);
+-
+     write_buf[0] = PI4IO_REG_OUT_SET;
+     write_buf[1] = read_buf[0];
+     clrbit(write_buf[1], 4);
+     clrbit(write_buf[1], 5);
+     i2c_master_transmit(i2c_dev_handle_pi4ioe1, write_buf, 2, I2C_MASTER_TIMEOUT_MS);
++
++    write_buf[0] = PI4IO_REG_IO_DIR;
++    i2c_master_transmit_receive(i2c_dev_handle_pi4ioe1, write_buf, 1, read_buf, 1, I2C_MASTER_TIMEOUT_MS);
++    write_buf[0] = PI4IO_REG_IO_DIR;
++    write_buf[1] = read_buf[0];
++    setbit(write_buf[1], 4);
++    i2c_master_transmit(i2c_dev_handle_pi4ioe1, write_buf, 2, I2C_MASTER_TIMEOUT_MS);
+     vTaskDelay(100 / portTICK_PERIOD_MS);
+ 
++    write_buf[0] = PI4IO_REG_OUT_SET;
++    i2c_master_transmit_receive(i2c_dev_handle_pi4ioe1, write_buf, 1, read_buf, 1, I2C_MASTER_TIMEOUT_MS);
+     write_buf[0] = PI4IO_REG_OUT_SET;
+     write_buf[1] = read_buf[0];
+-    setbit(write_buf[1], 4);
++    clrbit(write_buf[1], 4);
+     setbit(write_buf[1], 5);
+     i2c_master_transmit(i2c_dev_handle_pi4ioe1, write_buf, 2, I2C_MASTER_TIMEOUT_MS);
++
++    write_buf[0] = PI4IO_REG_IO_DIR;
++    i2c_master_transmit_receive(i2c_dev_handle_pi4ioe1, write_buf, 1, read_buf, 1, I2C_MASTER_TIMEOUT_MS);
++    write_buf[0] = PI4IO_REG_IO_DIR;
++    write_buf[1] = read_buf[0];
++    clrbit(write_buf[1], 4);
++    i2c_master_transmit(i2c_dev_handle_pi4ioe1, write_buf, 2, I2C_MASTER_TIMEOUT_MS);
+     vTaskDelay(100 / portTICK_PERIOD_MS);
+ 
+     tp_reset_done = true;
 diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
 index 1dfb3f2..d0d1a4e 100644
 --- a/main/CMakeLists.txt
