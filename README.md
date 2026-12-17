@@ -16,7 +16,7 @@ Tab5's ESP32-P4 has no radio. Wi-Fi runs on the on-board ESP32-C6 through ESP-Ho
 
 | Project | Slug | Board | EspHub project ID |
 |---|---|---|---|
-| [DECK//OS Cyberdeck](projects/cyberdeck/) | cyberdeck | m5stack/tab5 | `4ee57007-098b-436f-8fb1-15e58b990b23` |
+| [DECK//OS Cyberdeck](projects/cyberdeck/) | cyberdeck | m5stack/tab5 | `b104e789-7fe8-4c4d-844d-19db9ef707d2` |
 | [devOS](projects/devos/) | devos | m5stack/tab5 | `3d5451b8-9412-4f0f-890c-d16585f41087` |
 | [Tab5 Factory Demo](projects/tab5-factory-demo/) | tab5-factory-demo | m5stack/tab5 | `33bc0f6e-40ad-4b66-b74c-42c3c7f9869c` |
 | [Web Radio](projects/webradio/) | webradio | m5stack/tab5 | `6b3582ee-860c-4751-88e4-4bbf178b1812` |
