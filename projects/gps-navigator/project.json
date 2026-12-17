@@ -1,10 +1,29 @@
 {
-  "id": "00000000-0000-4000-8000-000000000000",
+  "id": "bbfeafc8-5fd9-4105-8527-7fb0c97c5e36",
   "name": "GPS Navigator",
-  "description": "placeholder",
+  "description": "EspHub port of dmatking/m5stack-tab5-gps (commit 238d8b9e) for M5Stack Tab5. A handheld GPS navigator that runs offline: a dashboard with position, speed, compass heading, altitude, satellites, accuracy estimate, local time, battery and a trip odometer that survives reboots; a pan-and-zoom offline map drawn from tiles on the microSD card with a follow-me marker; navigation to typed coordinates (three formats) or saved waypoints with relative bearing, distance, ETA, closure rate (VMG) and cross-track error; waypoints marked at the current position or typed in, kept in their own 64 KiB flash partition; telemetry with per-constellation signal bars, a sky view and DOP; and settings for units, coordinate format, 12/24-hour time, brightness and keep-screen-on. Every NMEA sentence is logged to the microSD card. Requires the M5Stack GPS Module v2.1 (AT6668) on the Tab5's M5-Bus, read on UART1 at 115200 8N1 with RX on GPIO38 (bus RXD0); set the module's DIP switch 6 to route its TX there. Map tiles are not included: put a tile set built with the author's separate m5stack-tab5-map-tiles tooling on the microSD card, otherwise the map shows placeholder tiles. Local time always uses the US Central time zone (CST/CDT). Wi-Fi is optional and only joins a network: with none saved on the device it uses the most recently used network saved in EspHub, and a network typed on its Wi-Fi screen replaces it. Tab5 (ESP32-P4 v1.x) only; Tab5X is not supported.",
   "boards": [
     "m5stack/tab5"
   ],
   "upstream": "https://github.com/dmatking/m5stack-tab5-gps/tree/238d8b9ec3e90967a06da42ce4e6cc9f23b9ce2a",
-  "author_id": "dmatking"
+  "tags": [
+    "gnss",
+    "mapping",
+    "lvgl"
+  ],
+  "images": [
+    {
+      "file": "images/cover.png",
+      "is_cover": true
+    },
+    {
+      "file": "images/navigation.png"
+    },
+    {
+      "file": "images/telemetry-sky-view.png"
+    },
+    {
+      "file": "images/settings.png"
+    }
+  ]
 }

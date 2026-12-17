@@ -1,0 +1,10 @@
+{
+  "app_slot_size": 8388608,
+  "partitions": [
+    {
+      "label": "waypoints",
+      "subtype": "nvs",
+      "size": 65536
+    }
+  ]
+}
