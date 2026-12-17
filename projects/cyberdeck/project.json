@@ -1,0 +1,31 @@
+{
+  "id": "b104e789-7fe8-4c4d-844d-19db9ef707d2",
+  "name": "DECK//OS Cyberdeck",
+  "description": "EspHub port of hey-its-brian/tab5-cyberdeck (commit 75602223) for M5Stack Tab5. DECK//OS turns the Tab5 into a cyberpunk cyberdeck: a touch-first, keyboard-friendly launcher with a HUD status bar, an SSH terminal with Ollama chat, Markdown notes with optional Obsidian Self-hosted LiveSync vault sync, a calculator, Open-Meteo weather, an MP3 player, a file manager with a PIN-protected LAN file portal, and NET TOOLS (Wi-Fi scan, ping, DNS, traceroute, port check, LAN devices, speed test). The M5Stack Tab5 Keyboard is recommended: TERMINAL needs it to type into a session, while the other modules also work by touch with an on-screen keyboard for text fields. An SD card is recommended for notes, music, SSH hosts and logs; without one, files go to internal flash. The SENTINEL radio suite (Wi-Fi, Bluetooth and 433 MHz/2.4 GHz spectrum monitoring, GPS wardriving, and opt-in honeypot and deauthentication self-tests) needs the optional RF Sentinel carrier board on the rear M5-Bus (Stamp C5 with CC1101, nRF24L01+ and GPS, running its own rf-sentinel firmware) and is selected in SETTINGS > APPLICATIONS > WIRELESS TOOLS. On first start the deck joins the network saved in EspHub; a network joined in SETTINGS is kept in its own settings. Settings are stored unencrypted (no eFuse key is burned), and the built-in GitHub self-update is disabled: updates come from EspHub. Tab5 (ESP32-P4 v1.x) only.",
+  "boards": [
+    "m5stack/tab5"
+  ],
+  "upstream": "https://github.com/hey-its-brian/tab5-cyberdeck/tree/7560222382311bed3201a55595d1ceb1ad13f65b",
+  "tags": [
+    "cyberdeck",
+    "launcher",
+    "ssh",
+    "notes",
+    "wifi-tools"
+  ],
+  "images": [
+    {
+      "file": "images/cover.png",
+      "is_cover": true
+    },
+    {
+      "file": "images/notes.png"
+    },
+    {
+      "file": "images/net-tools.png"
+    },
+    {
+      "file": "images/sentinel-433.png"
+    }
+  ]
+}
