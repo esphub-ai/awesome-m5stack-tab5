@@ -1,0 +1,29 @@
+{
+  "id": "9da34f5b-723f-494d-aa10-a14dcf6b8d2d",
+  "name": "TinkerTab",
+  "description": "EspHub port of lorcan35/TinkerTab (commit 29bbc606) for M5Stack Tab5. TinkerTab turns the Tab5 into a touch and voice AI assistant: an animated orb home screen with push-to-talk and dictation, chat, notes with voice recordings, camera, Wi-Fi setup and settings. It is a thin client and needs a self-hosted TinkerBox server (lorcan35/TinkerBox, the \"Dragon\", built for a Radxa Dragon Q6A Linux board) on the same network: Tab5 streams audio to it over WebSocket and the server runs speech-to-text, the LLM and text-to-speech. Without a server the UI runs but voice and chat get no answers. Enter the server's address in Settings > Network (Dragon Host; port 3502). If the server sets DRAGON_API_TOKEN, give the device the same token through its local API: POST /settings with {\"dragon_api_token\": \"...\"} on port 8080, authorized with the device's debug token, which the serial console prints with the token command. The optional Solo mode calls OpenRouter directly with your own key, set the same way with {\"or_key\": \"...\"}. Wi-Fi comes from the networks saved in EspHub or from TinkerTab's own Wi-Fi screen. In this build the firmware's own OTA is off and voice never falls back to the upstream author's ngrok tunnel. Tab5 (ESP32-P4 v1.x) only.",
+  "boards": [
+    "m5stack/tab5"
+  ],
+  "upstream": "https://github.com/lorcan35/TinkerTab/tree/29bbc6067b03528a69cb357f9ef26581eb4ccab9",
+  "tags": [
+    "ai",
+    "voice"
+  ],
+  "author_id": "esphub",
+  "images": [
+    {
+      "file": "images/cover.png",
+      "is_cover": true
+    },
+    {
+      "file": "images/chat.png"
+    },
+    {
+      "file": "images/settings-network.png"
+    },
+    {
+      "file": "images/onboarding.png"
+    }
+  ]
+}

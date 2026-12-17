@@ -1,0 +1,198 @@
+diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
+index fa0c232..085478a 100644
+--- a/main/CMakeLists.txt
++++ b/main/CMakeLists.txt
+@@ -89,5 +89,10 @@ else()
+                  espressif__esp_audio_codec
+                  usb_host_cdc_acm_v24
+                  espressif__usb_host_uac
++        # EspHub builds this as the tinkertab component, which does not get main's implicit
++        # dependency on every component.
++        PRIV_REQUIRES espressif__esp_websocket_client espressif__esp_wifi_remote espressif__esp_hosted
+     )
++    # EspHub's entry point starts the agent, then calls TinkerTab's app_main under this name.
++    set_source_files_properties(main.c PROPERTIES COMPILE_DEFINITIONS "app_main=tinkertab_main")
+ endif()
+diff --git a/main/config.h b/main/config.h
+index 227e768..2ff553f 100644
+--- a/main/config.h
++++ b/main/config.h
+@@ -26,7 +26,10 @@
+  * placeholder string so an un-provisioned Tab5 makes the failure obvious —
+  * real tokens belong in sdkconfig.local. */
+ #ifndef TAB5_DRAGON_TOKEN
+-#define TAB5_DRAGON_TOKEN    CONFIG_TAB5_DRAGON_TOKEN
++/* EspHub: read the Dragon bearer token from NVS (dragon_api_token, set with POST /settings)
++ * instead of baking it in at build time. */
++const char *tab5_settings_dragon_token(void);
++#define TAB5_DRAGON_TOKEN    tab5_settings_dragon_token()
+ #endif
+ 
+ // ---------------------------------------------------------------------------
+diff --git a/main/idf_component.yml b/main/idf_component.yml
+index 243410a..a92bdc8 100644
+--- a/main/idf_component.yml
++++ b/main/idf_component.yml
+@@ -1,6 +1,7 @@
+ dependencies:
+   idf: '>=5.4.3'
+-  lvgl/lvgl: ~9.2
++  # EspHub: managed components pinned to the versions these ranges resolved to (2026-12-17).
++  lvgl/lvgl: 9.2.2
+   esp_lcd_touch_st7123:
+     version: '>=1.0.0'
+   espressif/esp_hosted:
+@@ -12,7 +13,7 @@ dependencies:
+   # esp_websocket_client replaces our hand-rolled esp_transport_ws state
+   # machine — see issue #76. Event-driven with built-in auto-reconnect,
+   # ping/pong, and TLS. Eliminates the register-before-receive-task race.
+-  espressif/esp_websocket_client: ^1.6.1
++  espressif/esp_websocket_client: 1.9.0
+   # esp_audio_codec (#262): OPUS encoder/decoder for the voice WS path.
+   # 16 kHz mono PCM <-> ~24 kbps OPUS = ~10x bandwidth cut on the mic
+   # uplink and TTS downlink.
+@@ -21,7 +22,7 @@ dependencies:
+   # baseline that was crashing inside silk_NSQ_c on the encoder path
+   # (TT #264).  Bumping here is investigation step 3 from the issue
+   # ("Check esp_audio_codec 2.5+ release notes for ESP32-P4 SILK fixes").
+-  espressif/esp_audio_codec: ^2.5.0
++  espressif/esp_audio_codec: 2.7.0
+   # USB Host CDC-ACM driver — TT #620 W2.  Replaces M5-Bus UART as the
+   # Tab5↔K144 control transport.  K144 enumerates as a composite USB
+   # gadget (ADB + CDC-ACM + UAC1, see scripts/k144/usb-tinker.sh), Tab5
+@@ -30,4 +31,7 @@ dependencies:
+   # USB Host UAC driver — TT #620 W5.  Direct mic+speaker streaming
+   # to/from the K144 UAC1 endpoint, replaces the base64-ADPCM-over-UART
+   # ext_pcm pump.  Native 16 kHz mono PCM in both directions.
+-  espressif/usb_host_uac: ~1.1
++  espressif/usb_host_uac: 1.1.0
++  # EspHub: esp_video's dependencies, pinned the same way.
++  espressif/esp_h264: 1.5.2
++  espressif/cmake_utilities: 0.5.3
+diff --git a/main/ota.c b/main/ota.c
+index f7dc905..4c00584 100644
+--- a/main/ota.c
++++ b/main/ota.c
+@@ -41,6 +41,8 @@ esp_err_t tab5_ota_check(tab5_ota_info_t *info)
+ {
+     if (!info) return ESP_ERR_INVALID_ARG;
+     memset(info, 0, sizeof(*info));
++    /* EspHub: updates come from EspHub, so the firmware's own OTA is off. */
++    return ESP_ERR_NOT_SUPPORTED;
+ 
+     char dhost[64];
+     tab5_settings_get_dragon_host(dhost, sizeof(dhost));
+@@ -164,6 +166,7 @@ static void sha256_to_hex(const uint8_t digest[32], char hex[65])
+ 
+ esp_err_t tab5_ota_apply(const char *url, const char *expected_sha256)
+ {
++    return ESP_ERR_NOT_SUPPORTED; /* EspHub: own OTA off */
+     if (!url || !url[0]) return ESP_ERR_INVALID_ARG;
+ 
+     bool verify_sha = (expected_sha256 && expected_sha256[0]);
+@@ -345,6 +348,7 @@ esp_err_t tab5_ota_apply(const char *url, const char *expected_sha256)
+ 
+ esp_err_t tab5_ota_mark_valid(void)
+ {
++    return ESP_OK; /* EspHub: the EspHub Bootloader owns otadata */
+     const esp_partition_t *running = esp_ota_get_running_partition();
+     esp_ota_img_states_t state;
+     esp_err_t err = esp_ota_get_state_partition(running, &state);
+@@ -399,6 +403,7 @@ const char *tab5_ota_current_partition(void)
+ 
+ esp_err_t tab5_ota_schedule(const char *url, const char *expected_sha256)
+ {
++    return ESP_ERR_NOT_SUPPORTED; /* EspHub: own OTA off */
+     if (!url || !url[0]) return ESP_ERR_INVALID_ARG;
+ 
+     nvs_handle_t h;
+@@ -439,6 +444,7 @@ esp_err_t tab5_ota_schedule(const char *url, const char *expected_sha256)
+ 
+ esp_err_t tab5_ota_apply_pending_if_any(void)
+ {
++    return ESP_ERR_NOT_FOUND; /* EspHub: own OTA off */
+     nvs_handle_t h;
+     esp_err_t err = nvs_open(OTA_NVS_NS, NVS_READWRITE, &h);
+     if (err != ESP_OK) return ESP_ERR_NOT_FOUND;  /* no NS yet == nothing pending */
+diff --git a/main/service_storage.c b/main/service_storage.c
+index 2ecdf02..657fe2c 100644
+--- a/main/service_storage.c
++++ b/main/service_storage.c
+@@ -15,12 +15,9 @@ static bool s_sd_ok = false;
+ esp_err_t storage_service_init(void)
+ {
+     /* NVS */
++    /* EspHub: eh_agent_start() already initialized NVS. Never erase it: it holds the EspHub
++     * registration and saved networks. */
+     esp_err_t ret = nvs_flash_init();
+-    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+-        ESP_LOGW(TAG, "NVS needs erase");
+-        ESP_ERROR_CHECK(nvs_flash_erase());
+-        ret = nvs_flash_init();
+-    }
+     if (ret != ESP_OK) {
+         ESP_LOGE(TAG, "NVS init failed: %s", esp_err_to_name(ret));
+         return ret;
+diff --git a/main/settings.c b/main/settings.c
+index 5d7767c..9fe9cc0 100644
+--- a/main/settings.c
++++ b/main/settings.c
+@@ -372,6 +372,12 @@ esp_err_t tab5_settings_set_dragon_port(uint16_t port)
+  * see it (same as wifi_pass), so security relies on Tab5 not being
+  * physically compromised — which is true of the device anyway. */
+ esp_err_t tab5_settings_get_dragon_api_token(char *buf, size_t len) { return get_str(KEY_DRAGON_TOK, buf, len, ""); }
++const char *tab5_settings_dragon_token(void)
++{
++    static char tok[96]; /* EspHub: TAB5_DRAGON_TOKEN in config.h */
++    tab5_settings_get_dragon_api_token(tok, sizeof(tok));
++    return tok;
++}
+ 
+ /* TT #328 Wave 11 — starred skills.  Comma-separated list of tool
+  * names (the same `name` field the Dragon /api/v1/tools endpoint
+diff --git a/main/voice.c b/main/voice.c
+index 6f5314a..d9aca49 100644
+--- a/main/voice.c
++++ b/main/voice.c
+@@ -1421,7 +1421,9 @@ static esp_err_t voice_ws_start_client(const char *dragon_host, uint16_t dragon_
+      * - conn_mode 1 (local) : always local; fallback disabled.
+      * - conn_mode 2 (remote): straight to ngrok. */
+     char uri[128];
+-    bool start_ngrok = (conn_mode == 2);
++    /* EspHub: TAB5_NGROK_HOST is the upstream author's own tunnel. Never send the user's
++     * voice or token there; "Internet Only" uses the configured host like "Home Network". */
++    bool start_ngrok = false;
+     if (start_ngrok) {
+         snprintf(uri, sizeof(uri), "wss://%s:%d%s",
+                  TAB5_NGROK_HOST, TAB5_NGROK_PORT, TAB5_VOICE_WS_PATH);
+diff --git a/main/voice_ws_proto.c b/main/voice_ws_proto.c
+index 0f5dbe2..f246d74 100644
+--- a/main/voice_ws_proto.c
++++ b/main/voice_ws_proto.c
+@@ -1936,7 +1936,8 @@ void voice_ws_proto_event_handler(void *arg, esp_event_base_t base, int32_t even
+          if (et == WEBSOCKET_ERROR_TYPE_HANDSHAKE && status != 101) {
+             s_handshake_fail_cnt++;
+             uint8_t conn_mode = tab5_settings_get_connection_mode();
+-            if (conn_mode == 0 && !s_using_ngrok && s_handshake_fail_cnt >= NGROK_FALLBACK_THRESHOLD) {
++            /* EspHub: no fallback to the upstream author's ngrok tunnel (see voice.c). */
++            if (false && conn_mode == 0 && !s_using_ngrok && s_handshake_fail_cnt >= NGROK_FALLBACK_THRESHOLD) {
+                char ngrok_uri[128];
+                snprintf(ngrok_uri, sizeof(ngrok_uri), "wss://%s:%d%s", TAB5_NGROK_HOST, TAB5_NGROK_PORT,
+                         TAB5_VOICE_WS_PATH);
+diff --git a/main/wifi.c b/main/wifi.c
+index a023b74..90e3bbd 100644
+--- a/main/wifi.c
++++ b/main/wifi.c
+@@ -65,7 +65,11 @@ esp_err_t tab5_wifi_init(void)
+     s_wifi_event_group = xEventGroupCreate();
+ 
+     ESP_ERROR_CHECK(esp_netif_init());
+-    ESP_ERROR_CHECK(esp_event_loop_create_default());
++    /* EspHub: eh_agent_start() already created the default event loop. */
++    esp_err_t loop_err = esp_event_loop_create_default();
++    if (loop_err != ESP_OK && loop_err != ESP_ERR_INVALID_STATE) {
++        ESP_ERROR_CHECK(loop_err);
++    }
+     esp_netif_create_default_wifi_sta();
+ 
+     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
