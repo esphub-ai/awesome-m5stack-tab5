@@ -1,0 +1,85 @@
+diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
+index a0fd067..b43a0a0 100644
+--- a/main/CMakeLists.txt
++++ b/main/CMakeLists.txt
+@@ -10,8 +10,14 @@ idf_component_register(
+     SRCS "main.c" "board_m5stack_tab5.c" "board_defaults.c" ${EXTRA_SRCS}
+     INCLUDE_DIRS "."
+     REQUIRES ${EXTRA_REQUIRES}
++    # EspHub builds this as the gps_navigator component, which does not get main's implicit
++    # dependency on every component.
++    PRIV_REQUIRES eh_agent esp_driver_usb_serial_jtag
+ )
+ 
++# EspHub's entry point starts the agent, then calls the app's app_main under this name.
++set_source_files_properties(main.c PROPERTIES COMPILE_DEFINITIONS "app_main=gps_navigator_main")
++
+ if(EXTRA_DEFINES)
+     target_compile_definitions(${COMPONENT_LIB} PRIVATE ${EXTRA_DEFINES})
+ endif()
+diff --git a/main/app_settings.c b/main/app_settings.c
+index b7acae1..a20a30e 100644
+--- a/main/app_settings.c
++++ b/main/app_settings.c
+@@ -27,14 +27,9 @@ static bool s_compass_16pt;          // default false = 8-point
+ 
+ void app_settings_init(void)
+ {
++    // EspHub keeps its registration and saved networks in NVS, and
++    // eh_agent_start() has already initialized it: never erase it here.
+     esp_err_t err = nvs_flash_init();
+-    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+-        // Standard ESP-IDF pattern: a corrupted/format-mismatched NVS
+-        // partition (e.g. after a partition-table change) needs one erase
+-        // before init can succeed -- not an error worth failing boot over.
+-        ESP_ERROR_CHECK(nvs_flash_erase());
+-        err = nvs_flash_init();
+-    }
+     ESP_ERROR_CHECK(err);
+ 
+     nvs_handle_t h;
+diff --git a/main/main.c b/main/main.c
+index 98864d6..b4575c8 100644
+--- a/main/main.c
++++ b/main/main.c
+@@ -171,6 +171,7 @@ void app_main(void)
+     // transport under it in that case, so there's nothing for this to do.
+     if (wifi_hw_ready) wifi_ui_bridge_init();
+ 
+-    fb_capture_start(); // on-demand screen capture over USB -- see main/fb_capture.c
++    // EspHub: the USB screen-capture dev tool (main/fb_capture.c) is off. It needs the
++    // upstream-only "snapshot" flash partition and would take over USB-Serial-JTAG input.
+ #endif
+ }
+diff --git a/main/wifi_ui_bridge.c b/main/wifi_ui_bridge.c
+index 775bb71..2d753b5 100644
+--- a/main/wifi_ui_bridge.c
++++ b/main/wifi_ui_bridge.c
+@@ -22,6 +22,7 @@
+ #include <string.h>
+ 
+ #include "design_ui.h"
++#include "eh_agent.h"
+ #include "wifi_prov.h"
+ 
+ #include "esp_event.h"
+@@ -258,6 +259,19 @@ void wifi_ui_bridge_init(void)
+     bool have_ssid = wifi_prov_get("ssid", ssid, sizeof(ssid));
+     wifi_prov_get("pass", pass, sizeof(pass));   // absent is fine -- open network
+ 
++    // EspHub: with no network saved on the device yet, join the most recently
++    // used network saved in EspHub. wifi_ui_bridge_connect() below stores it
++    // as the app's own network, as if it had been typed on the Wi-Fi screen.
++    if (!have_ssid || !ssid[0]) {
++        eh_wifi_config_t nets[EH_WIFI_MAX];
++        if (eh_wifi_list(nets, EH_WIFI_MAX) > 0) {
++            strlcpy(ssid, nets[0].ssid, sizeof(ssid));
++            strlcpy(pass, nets[0].password, sizeof(pass));
++            have_ssid = true;
++        }
++        memset(nets, 0, sizeof(nets));   // the copies contain passwords
++    }
++
+     ui_wifi_t *wui = ui_wifi();
+     if (wui && lvgl_port_lock(50)) {
+         ui_wifi_set_ssid(wui, ssid);   // pre-fill with the last-stored SSID
