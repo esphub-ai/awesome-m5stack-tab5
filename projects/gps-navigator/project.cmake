@@ -15,7 +15,14 @@ FetchContent_Declare(gps_navigator_wifi_prov
     URL_HASH SHA256=a80fee0c98a9947f5318ae0fdf0f2a3ca32099a2ad2a085fc0583216d13a5d37
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_DIR "${gps_navigator_deps}/wifi_prov")
-foreach(dependency gps_navigator gps_navigator_wifi_prov)
+# M5Stack's Tab5 user demo, pinned as in tab5-factory-demo, for two pieces of its Tab5 BSP the app
+# lacks: the ST7121 panel driver and the ILI9881C init sequence (see the EspHub patch).
+FetchContent_Declare(gps_navigator_m5stack_bsp
+    URL https://codeload.github.com/m5stack/M5Tab5-UserDemo/tar.gz/47f05d01d677fab15d5df884feae57b3e4642dca
+    URL_HASH SHA256=7c293dbb43a0318602d87d3f2c8f6ad506cca4292bb6128165d58e69c129493f
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_DIR "${CMAKE_BINARY_DIR}/gps_navigator_m5stack_bsp")
+foreach(dependency gps_navigator gps_navigator_wifi_prov gps_navigator_m5stack_bsp)
     FetchContent_GetProperties(${dependency})
     if(NOT ${dependency}_POPULATED)
         FetchContent_Populate(${dependency})
@@ -29,6 +36,10 @@ if(NOT EXISTS "${gps_navigator_deps}/nordesems__esp-captive-portal/CMakeLists.tx
          DESTINATION "${gps_navigator_deps}")
 endif()
 
+set(gps_navigator_m5_components "${gps_navigator_m5stack_bsp_SOURCE_DIR}/platforms/tab5/components")
+configure_file("${gps_navigator_m5_components}/m5stack_tab5/include/bsp/ili9881_init_data.c"
+    "${gps_navigator_SOURCE_DIR}/main/tab5_ili9881_init_data.c" COPYONLY)
+
 # Build the app's main component under its own name.
 if(NOT EXISTS "${gps_navigator_SOURCE_DIR}/gps_navigator")
     file(CREATE_LINK "${gps_navigator_SOURCE_DIR}/main" "${gps_navigator_SOURCE_DIR}/gps_navigator" SYMBOLIC)
@@ -37,4 +48,5 @@ endif()
 list(APPEND EXTRA_COMPONENT_DIRS
     "${gps_navigator_SOURCE_DIR}/gps_navigator"
     "${gps_navigator_SOURCE_DIR}/components/esp_lcd_st7123"
-    "${gps_navigator_deps}")
+    "${gps_navigator_deps}"
+    "${gps_navigator_m5_components}/esp_lcd_st7121")
