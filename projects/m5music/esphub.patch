@@ -1,0 +1,177 @@
+diff --git a/components/app_manager/CMakeLists.txt b/components/app_manager/CMakeLists.txt
+index 41c50ff..7221665 100644
+--- a/components/app_manager/CMakeLists.txt
++++ b/components/app_manager/CMakeLists.txt
+@@ -26,12 +26,14 @@ if(NOT Python_EXECUTABLE)
+     find_package(Python REQUIRED)
+ endif()
+ 
+-set(WIDGET_CHECK_SCRIPT ${CMAKE_SOURCE_DIR}/tools/check_widget_bindings.py)
++# EspHub: the firmware tree is not the ESP-IDF project directory here.
++set(M5MUSIC_ROOT ${CMAKE_CURRENT_LIST_DIR}/../..)
++set(WIDGET_CHECK_SCRIPT ${M5MUSIC_ROOT}/tools/check_widget_bindings.py)
+ set(WIDGET_CHECK_STAMP  ${CMAKE_BINARY_DIR}/widget_bindings_checked.stamp)
+ 
+-file(GLOB WIDGET_CHECK_APP_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/components/app_*/app_*.c)
++file(GLOB WIDGET_CHECK_APP_SOURCES CONFIGURE_DEPENDS ${M5MUSIC_ROOT}/components/app_*/app_*.c)
+ # 生成代码变化时触发重跑（EEZ 重导出会刷新 screens.h）
+-set(WIDGET_CHECK_GENERATED ${CMAKE_SOURCE_DIR}/components/engine_gui/src/ui/screens.h)
++set(WIDGET_CHECK_GENERATED ${M5MUSIC_ROOT}/components/engine_gui/src/ui/screens.h)
+ 
+ add_custom_command(
+     OUTPUT ${WIDGET_CHECK_STAMP}
+diff --git a/components/board_config/idf_component.yml b/components/board_config/idf_component.yml
+index 6f4e68e..502bf2f 100644
+--- a/components/board_config/idf_component.yml
++++ b/components/board_config/idf_component.yml
+@@ -1,3 +1,3 @@
+ ## JC4880P443 面板驱动依赖（Tab5 构建不会链接，仅组件管理器下载）
+ dependencies:
+-  espressif/esp_lcd_st7701: ^1
++  espressif/esp_lcd_st7701: ==1.1.5
+diff --git a/components/engine_gui/engine_gui.c b/components/engine_gui/engine_gui.c
+index eff664f..63f61fd 100644
+--- a/components/engine_gui/engine_gui.c
++++ b/components/engine_gui/engine_gui.c
+@@ -1275,10 +1275,12 @@ esp_err_t engine_gui_init(void)
+ 
+     /* 禁止在此重跑 esp_lcd_panel_init：热复位时 GDMA 脏，重建链表触发
+      * Store access fault 并陷入崩溃-重启循环；GRAM 残留靠上方电源级重启 */
++#if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH /* EspHub: no coredump partition */
+     if (reset_reason != ESP_RST_POWERON && esp_core_dump_image_check() == ESP_OK) {
+         /* 上次以崩溃结束：清除 coredump 避免分区残留 */
+         esp_core_dump_image_erase();
+     }
++#endif
+ 
+     lvgl_port_cfg_t lvgl_port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
+     lvgl_port_cfg.task_priority = 10;
+diff --git a/components/service_i18n/CMakeLists.txt b/components/service_i18n/CMakeLists.txt
+index 74b54c5..335d333 100644
+--- a/components/service_i18n/CMakeLists.txt
++++ b/components/service_i18n/CMakeLists.txt
+@@ -15,7 +15,8 @@ idf_component_register(
+ find_package(Python REQUIRED)
+ 
+ set(TRANSLATIONS_TSV "${CMAKE_CURRENT_SOURCE_DIR}/translations.tsv")
+-set(GEN_I18N_PY      "${PROJECT_DIR}/tools/gen_i18n.py")
++# EspHub: the firmware tree is not the ESP-IDF project directory here.
++set(GEN_I18N_PY      "${CMAKE_CURRENT_LIST_DIR}/../../tools/gen_i18n.py")
+ set(GENERATED_DIR    "${CMAKE_CURRENT_BINARY_DIR}/generated")
+ 
+ set(GENERATED_FILES
+diff --git a/components/service_player/idf_component.yml b/components/service_player/idf_component.yml
+index c11f558..e3fa677 100644
+--- a/components/service_player/idf_component.yml
++++ b/components/service_player/idf_component.yml
+@@ -1,2 +1,2 @@
+ dependencies:
+-  esphome/micro-mp3: "^0.4.0"
+\ No newline at end of file
++  esphome/micro-mp3: "==0.4.0"
+\ No newline at end of file
+diff --git a/components/service_sd/service_sd.c b/components/service_sd/service_sd.c
+index c82de50..ef33e41 100644
+--- a/components/service_sd/service_sd.c
++++ b/components/service_sd/service_sd.c
+@@ -18,6 +18,7 @@
+ #endif
+ #include "esp_log.h"
+ #include "esp_heap_caps.h"
++#include "esp_idf_version.h"
+ #include "esp_vfs_fat.h"
+ #include <string.h>
+ #include <sys/stat.h>
+@@ -91,6 +92,9 @@ esp_err_t service_sd_init(void)
+ 
+     /* 见 SERVICE_SD_DMA_BUF_BYTES 注释：预分配 PSRAM DMA 缓冲供 SDMMC 驱动复用。
+      * 64B 对齐满足 cache msync 要求；heap_caps_get_allocated_size 仍可返回真实块大小。 */
++    /* EspHub: ESP-IDF 5.5.4 has no unaligned_multi_block_rw_max_chunk_size and
++     * only uses dma_aligned_buffer for SDIO, so keep the driver default there. */
++#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 5)
+     if (s_dma_buf == NULL) {
+         s_dma_buf = heap_caps_aligned_alloc(64, SERVICE_SD_DMA_BUF_BYTES,
+                                             MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+@@ -104,6 +108,9 @@ esp_err_t service_sd_init(void)
+     } else {
+         ESP_LOGW(TAG, "PSRAM dma buffer alloc failed, fallback to internal DMA");
+     }
++#else
++    ESP_LOGW(TAG, "IDF < 5.5.5: SD uses internal DMA bounce buffers");
++#endif
+ 
+     bsp_sdcard_sdmmc_get_slot(SDMMC_HOST_SLOT_0, &slot);
+     slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
+diff --git a/components/service_wifi/service_wifi.c b/components/service_wifi/service_wifi.c
+index 50357d5..c67c42e 100644
+--- a/components/service_wifi/service_wifi.c
++++ b/components/service_wifi/service_wifi.c
+@@ -89,7 +89,11 @@ esp_err_t service_wifi_boot(void)
+     }
+ 
+     esp_err_t ret;
+-    if (!service_nvs_is_initialized()) {
++    /* EspHub: the entry point copies a network saved in EspHub into the empty store; join it at
++     * once instead of opening the setup hotspot. */
++    char esphub_ssid[2] = {0};
++    service_nvs_get_wifi_ssid(esphub_ssid, sizeof(esphub_ssid));
++    if (!service_nvs_is_initialized() && esphub_ssid[0] == '\0') {
+         ESP_LOGI(TAG, "first boot, start config AP");
+         ret = service_wifi_start_ap();
+         if (ret != ESP_OK) {
+diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
+index 736e617..9058015 100644
+--- a/main/CMakeLists.txt
++++ b/main/CMakeLists.txt
+@@ -26,7 +26,14 @@ idf_component_register(SRCS "main.c"
+                                 task_gui
+                                 task_input
+                                 task_ai
+-                                board_config)
++                                board_config
++                                # EspHub builds this as the m5music_main component, which does not
++                                # get main's implicit dependency on every component.
++                                service_i18n
++                                service_ws)
++
++# EspHub's entry point starts the agent, then calls this app_main under this name.
++set_source_files_properties(main.c PROPERTIES COMPILE_DEFINITIONS "app_main=m5music_main")
+ 
+ # 版本号统一由顶层 CMakeLists 计算（FW_VERSION 缓存变量），此处仅注入编译宏
+ target_compile_definitions(${COMPONENT_LIB} PRIVATE
+diff --git a/main/idf_component.yml b/main/idf_component.yml
+index 20c5383..fbee3dc 100644
+--- a/main/idf_component.yml
++++ b/main/idf_component.yml
+@@ -14,15 +14,20 @@ dependencies:
+   #   # `public` flag doesn't have an effect dependencies of the `main` component.
+   #   # All dependencies of `main` are public by default.
+   #   public: true
+-  espressif/m5stack_tab5: ^1.2.0~1
+-  espp/rx8130ce: ^1.1.1
+-  espressif/esp_tinyusb: ^2.0.0
+-  espressif/usb_host_hid: ^1.0.1
+-  espressif/esp_hosted: ^2.12.9
+-  espressif/esp_wifi_remote: '*'
++  espressif/m5stack_tab5: ==1.2.0~1
++  espp/rx8130ce: ==1.1.1
++  espressif/esp_tinyusb: ==2.2.0
++  espressif/usb_host_hid: ==1.2.0
++  espressif/esp_hosted: ==2.12.12
++  espressif/esp_wifi_remote: ==1.6.1
+   # xiaozhi AI 语音助手：唤醒词（AFE+WakeNet9）、实时语音通道、Opus 编解码
+-  espressif/esp_websocket_client: ~1.5.0
+-  espressif/esp_audio_codec: ~2.5.0
+-  espressif/esp_audio_effects: ~1.3.0
+-  espressif/esp-sr: ~2.4.6
+-  esphome/micro-mp3: ^0.4.0
++  espressif/esp_websocket_client: ==1.5.0
++  espressif/esp_audio_codec: ==2.5.0
++  espressif/esp_audio_effects: ==1.3.0~1
++  espressif/esp-sr: ==2.4.7
++  esphome/micro-mp3: ==0.4.0
++  # EspHub: versions pinned to the upstream dependencies.lock, plus LVGL and its port. The lock has
++  # esp_lvgl_port 2.9.0, which sets esp_lcd's DPI on_frame_buf_complete callback that ESP-IDF
++  # 5.5.4 lacks; 2.8.0 differs from it only there and in CherryUSB HID support.
++  espressif/esp_lvgl_port: ==2.8.0
++  lvgl/lvgl: ==9.5.0
