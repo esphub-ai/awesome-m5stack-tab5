@@ -23,20 +23,10 @@ index 5e7a819..cd5fcce 100644
 -  espressif/esp_codec_dev: "~1.5"
 +  espressif/esp_codec_dev: "1.5.11" # EspHub: pinned
 diff --git a/components/deck_hal/hal_tab5.cpp b/components/deck_hal/hal_tab5.cpp
-index 8095fbe..ad43584 100644
+index 8095fbe..f836a98 100644
 --- a/components/deck_hal/hal_tab5.cpp
 +++ b/components/deck_hal/hal_tab5.cpp
-@@ -426,7 +426,8 @@ static void flash_fs_mount(void)
-     mcfg.format_if_mount_failed      = true; /* first boot after the v0.2 partition change */
-     mcfg.max_files                   = 4;
-     mcfg.allocation_unit_size        = 4096;
--    esp_err_t err = esp_vfs_fat_spiflash_mount_rw_wl(FLASH_MOUNT, "storage", &mcfg, &s_wl);
-+    /* EspHub: the internal FAT volume lives on the app's "data" partition. */
-+    esp_err_t err = esp_vfs_fat_spiflash_mount_rw_wl(FLASH_MOUNT, "data", &mcfg, &s_wl);
-     s_flash_ok    = err == ESP_OK;
-     if (!s_flash_ok) ESP_LOGW(TAG, "internal storage not mounted (%s)", esp_err_to_name(err));
- }
-@@ -613,7 +614,17 @@ static esp_err_t sec_cfg(esp_efuse_block_t blk, bool generate, nvs_sec_cfg_t *cf
+@@ -613,7 +613,17 @@ static esp_err_t sec_cfg(esp_efuse_block_t blk, bool generate, nvs_sec_cfg_t *cf
      return err;
  }
  
