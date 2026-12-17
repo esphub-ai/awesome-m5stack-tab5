@@ -1,3 +1,25 @@
+diff --git a/components/app_manager/CMakeLists.txt b/components/app_manager/CMakeLists.txt
+index 41c50ff..7221665 100644
+--- a/components/app_manager/CMakeLists.txt
++++ b/components/app_manager/CMakeLists.txt
+@@ -26,12 +26,14 @@ if(NOT Python_EXECUTABLE)
+     find_package(Python REQUIRED)
+ endif()
+ 
+-set(WIDGET_CHECK_SCRIPT ${CMAKE_SOURCE_DIR}/tools/check_widget_bindings.py)
++# EspHub: the firmware tree is not the ESP-IDF project directory here.
++set(M5MUSIC_ROOT ${CMAKE_CURRENT_LIST_DIR}/../..)
++set(WIDGET_CHECK_SCRIPT ${M5MUSIC_ROOT}/tools/check_widget_bindings.py)
+ set(WIDGET_CHECK_STAMP  ${CMAKE_BINARY_DIR}/widget_bindings_checked.stamp)
+ 
+-file(GLOB WIDGET_CHECK_APP_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/components/app_*/app_*.c)
++file(GLOB WIDGET_CHECK_APP_SOURCES CONFIGURE_DEPENDS ${M5MUSIC_ROOT}/components/app_*/app_*.c)
+ # 生成代码变化时触发重跑（EEZ 重导出会刷新 screens.h）
+-set(WIDGET_CHECK_GENERATED ${CMAKE_SOURCE_DIR}/components/engine_gui/src/ui/screens.h)
++set(WIDGET_CHECK_GENERATED ${M5MUSIC_ROOT}/components/engine_gui/src/ui/screens.h)
+ 
+ add_custom_command(
+     OUTPUT ${WIDGET_CHECK_STAMP}
 diff --git a/components/board_config/idf_component.yml b/components/board_config/idf_component.yml
 index 6f4e68e..502bf2f 100644
 --- a/components/board_config/idf_component.yml
@@ -7,6 +29,20 @@ index 6f4e68e..502bf2f 100644
  dependencies:
 -  espressif/esp_lcd_st7701: ^1
 +  espressif/esp_lcd_st7701: ==1.1.5
+diff --git a/components/service_i18n/CMakeLists.txt b/components/service_i18n/CMakeLists.txt
+index 74b54c5..335d333 100644
+--- a/components/service_i18n/CMakeLists.txt
++++ b/components/service_i18n/CMakeLists.txt
+@@ -15,7 +15,8 @@ idf_component_register(
+ find_package(Python REQUIRED)
+ 
+ set(TRANSLATIONS_TSV "${CMAKE_CURRENT_SOURCE_DIR}/translations.tsv")
+-set(GEN_I18N_PY      "${PROJECT_DIR}/tools/gen_i18n.py")
++# EspHub: the firmware tree is not the ESP-IDF project directory here.
++set(GEN_I18N_PY      "${CMAKE_CURRENT_LIST_DIR}/../../tools/gen_i18n.py")
+ set(GENERATED_DIR    "${CMAKE_CURRENT_BINARY_DIR}/generated")
+ 
+ set(GENERATED_FILES
 diff --git a/components/service_player/idf_component.yml b/components/service_player/idf_component.yml
 index c11f558..e3fa677 100644
 --- a/components/service_player/idf_component.yml
