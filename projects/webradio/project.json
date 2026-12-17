@@ -1,0 +1,14 @@
+{
+  "id": "00000000-0000-4000-8000-000000000000",
+  "name": "Web Radio",
+  "description": "EspHub port of dmatking/esp32-p4-webradio (commit d3b791e4) for M5Stack Tab5. A touchscreen internet radio: it loads the most-voted MP3 stations from the Radio Browser directory and plays them through the speaker or headphone jack, with a full-screen 32-band spectrum, the station name and the current song title. Tap the left or right third of the screen for the previous or next station, the center to mute, and swipe up or down for volume; the last station and volume are remembered. The radio joins the Wi-Fi network EspHub used most recently; without one it opens its P4-Radio-Setup hotspot, where a page at 192.168.4.1 takes the network and an optional country, region and station count (default: 60 stations from Texas, US). It never updates the ESP32-C6 Wi-Fi co-processor firmware. Needs internet access. Tab5 with the ST7123 display only (units from late 2025 on); Tab5X is not supported.",
+  "boards": [
+    "m5stack/tab5"
+  ],
+  "upstream": "https://github.com/dmatking/esp32-p4-webradio/tree/d3b791e416e9916b91e02744bf74c7c89a9783ac",
+  "tags": [
+    "audio",
+    "radio"
+  ],
+  "author_id": "dmatking"
+}

@@ -52,6 +52,7 @@ test("repository passes full manifest and entrypoint validation", async () => {
   assert.match(sdk.tag, /^v\d+\.\d+\.\d+/);
   const expectedSlugs = [
     "tab5-factory-demo",
+    "webradio",
   ];
   assert.deepEqual(
     projects.map((p) => p.slug),
