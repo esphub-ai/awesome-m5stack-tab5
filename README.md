@@ -16,7 +16,7 @@ Tab5's ESP32-P4 has no radio. Wi-Fi runs on the on-board ESP32-C6 through ESP-Ho
 
 | Project | Slug | Board | EspHub project ID |
 |---|---|---|---|
-| [Tab5 Factory Demo](projects/tab5-factory-demo/) | tab5-factory-demo | m5stack/tab5 | — |
+| [Tab5 Factory Demo](projects/tab5-factory-demo/) | tab5-factory-demo | m5stack/tab5 | `33bc0f6e-40ad-4b66-b74c-42c3c7f9869c` |
 
 ## Build the EspHub app
 
