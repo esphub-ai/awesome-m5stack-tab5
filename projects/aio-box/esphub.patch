@@ -106,7 +106,7 @@ index 6b0b9ca..1da80f7 100644
          return ESP_ERR_INVALID_STATE;
      }
 diff --git a/main/storage/usb_storage.c b/main/storage/usb_storage.c
-index 24fc03f..91debf1 100644
+index 24fc03f..12a6078 100644
 --- a/main/storage/usb_storage.c
 +++ b/main/storage/usb_storage.c
 @@ -18,6 +18,28 @@
@@ -114,8 +114,8 @@ index 24fc03f..91debf1 100644
  #include "usb/usb_host.h"
  
 +/* EspHub: upstream builds against a locally modified usb_host_msc. Map its two additions onto the
-+ * published component: a drive without a readable file system is not mounted, and formatting uses
-+ * the component's default FAT format. */
++ * published component: a drive without a readable file system is not mounted, and formatting lets
++ * FatFs pick FAT or exFAT for the drive's size instead of the format chosen in the menu. */
 +typedef enum { MSC_HOST_VFS_FORMAT_FAT, MSC_HOST_VFS_FORMAT_EXFAT } msc_host_vfs_format_t;
 +
 +static esp_err_t msc_host_vfs_register_allow_unmounted(msc_host_device_handle_t device,
