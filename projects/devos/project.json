@@ -1,13 +1,31 @@
 {
-  "id": "00000000-0000-0000-0000-000000000000",
+  "id": "3d5451b8-9412-4f0f-890c-d16585f41087",
   "name": "devOS",
-  "description": "EspHub port of domgrimm/tab5-devos (commit 2cec6ece) for M5Stack Tab5. devOS is a keyboard-first cyberdeck firmware: a multi-session SSH terminal, a Markdown editor with voice memos, Tailscale and WireGuard VPNs, MQTT, REST, Docker and Proxmox consoles, network diagnostics (ping, DNS, port scan, Wi-Fi survey, mDNS, Wake-on-LAN), an offline Coder's Toolkit, an ADS-B radar, a TOTP authenticator, Jobs automation and a web page for sharing files on the SD card. It needs the M5Stack Tab5 Keyboard: every screen is driven from the keyboard, and the on-screen keyboard is only a fallback. A microSD card holds notes, SSH bookmarks and keys, WireGuard configs, map tiles and file sharing; without one those features are unavailable. devOS keeps its own Wi-Fi settings and adds the networks saved in EspHub at boot. Its own over-the-air updates are disabled: EspHub delivers updates. Tab5 (ESP32-P4 v1.x) only.",
+  "description": "EspHub port of domgrimm/tab5-devos (commit 2cec6ece) for M5Stack Tab5. devOS is a keyboard-first cyberdeck firmware: a multi-session SSH terminal, a Markdown editor with voice memos, Tailscale and WireGuard VPNs, MQTT, REST, Docker and Proxmox consoles, network diagnostics (ping, DNS, port scan, Wi-Fi survey, mDNS, Wake-on-LAN), an offline Coder's Toolkit, an ADS-B radar, a TOTP authenticator, Jobs automation and a web page for sharing files on the SD card. It needs the M5Stack Tab5 Keyboard: every screen is driven from the keyboard, and the on-screen keyboard is only a fallback. A microSD card holds notes, SSH bookmarks and known hosts, WireGuard configs, map tiles and the shared files; without one those features are unavailable. devOS keeps its own Wi-Fi settings: at boot it adds the networks saved in EspHub, and networks joined or forgotten in devOS are shared with EspHub. Its own over-the-air updates are disabled: EspHub delivers updates. Tab5 (ESP32-P4 v1.x) only.",
   "boards": [
     "m5stack/tab5"
   ],
   "upstream": "https://github.com/domgrimm/tab5-devos/tree/2cec6ece6d2d43ec21a9b7329d3070e34d75b7ec",
   "tags": [
-    "tools"
+    "terminal",
+    "ssh",
+    "vpn",
+    "networking",
+    "native"
   ],
-  "author_id": "domgrimm"
+  "images": [
+    {
+      "file": "images/cover.png",
+      "is_cover": true
+    },
+    {
+      "file": "images/editor.png"
+    },
+    {
+      "file": "images/coder-toolkit.png"
+    },
+    {
+      "file": "images/command-palette.png"
+    }
+  ]
 }

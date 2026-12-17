@@ -1,0 +1,13 @@
+## devOS names some managed components without a version (and does not commit a
+## dependencies.lock). Pin them, and their dependencies, at the versions this port was built
+## and simulated with. devOS's own manifests already pin esp_hosted 1.4.0,
+## esp_wifi_remote 0.8.5, esp_cam_sensor 0.9.0 and esp_sccb_intf 0.0.9.
+dependencies:
+  espressif/esp_lcd_touch: "1.2.1"
+  espressif/esp_lcd_touch_gt911: "1.2.2"
+  espressif/esp_lcd_touch_st7123: "1.0.2"
+  espressif/esp_codec_dev: "1.5.11"
+  skuodi/libssh2_esp: "1.1.0"
+  espressif/eppp_link: "1.1.6"
+  espressif/esp_serial_slave_link: "1.1.2"
+  espressif/cmake_utilities: "0.5.3"
