@@ -59,6 +59,7 @@ test("repository passes full manifest and entrypoint validation", async () => {
   const expectedSlugs = [
     "cyberdeck",
     "devos",
+    "gps-navigator",
     "tab5-factory-demo",
     "tinkertab",
     "webradio",
