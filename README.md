@@ -32,6 +32,8 @@ sha256sum -c app.sha256
 
 The resulting `app.bin` needs an EspHub Bootloader installation. It contains no bootloader or partition table. Use EspHub to install it.
 
+By default a project gets an 8 MiB app slot followed by a LittleFS `data` partition. A project that needs a larger app slot or its own data partitions declares them in `projects/<slug>/partitions.json`: `app_slot_size` (a multiple of 64 KiB) and up to 15 data partitions (`label`, `subtype`, `size` in multiples of 4 KiB, and `"image": true` for a partition whose image the build generates with `FLASH_IN_PROJECT`). Together they replace the tail from `0x220000`, so they must fit in its 14,548,992 bytes. The build then also writes the partition images to `partitions/<label>.bin` next to `app.bin`, and EspHub installs them with the app.
+
 ## Return to EspHub Bootloader
 
 Tab5 has no button the application samples at startup. While the device is online, send `bootloader_enter` through EspHub to return to the Bootloader. For an in-app **Return to EspHub Bootloader** action, include `eh_agent.h` and call `eh_enter_bootloader()` after `eh_agent_start()` succeeds.
