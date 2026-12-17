@@ -20,6 +20,143 @@ index 41c50ff..7221665 100644
  
  add_custom_command(
      OUTPUT ${WIDGET_CHECK_STAMP}
+diff --git a/components/board_config/CMakeLists.txt b/components/board_config/CMakeLists.txt
+index 80fea35..d680e69 100644
+--- a/components/board_config/CMakeLists.txt
++++ b/components/board_config/CMakeLists.txt
+@@ -20,6 +20,8 @@ idf_component_register(
+              espressif__esp_codec_dev
+              espressif__esp_lcd_touch
+              espressif__esp_lcd_touch_gt911
++             espressif__esp_lcd_touch_st7123
++             esp_lcd_st7121
+              espressif__esp_lcd_st7701
+              espressif__esp_lvgl_port
+     PRIV_REQUIRES esp_driver_ledc esp_driver_i2c esp_driver_gpio esp_hw_support
+diff --git a/components/board_config/boards/tab5/board_tab5_display.c b/components/board_config/boards/tab5/board_tab5_display.c
+index df59a01..b151978 100644
+--- a/components/board_config/boards/tab5/board_tab5_display.c
++++ b/components/board_config/boards/tab5/board_tab5_display.c
+@@ -15,6 +15,14 @@
+ #include "freertos/FreeRTOS.h"
+ #include "freertos/task.h"
+ #include "esp_log.h"
++#include "esp_check.h"
++#include "esp_ldo_regulator.h"
++#include "esp_lcd_mipi_dsi.h"
++#include "esp_lcd_panel_io.h"
++#include "esp_lcd_panel_ops.h"
++#include "esp_lcd_st7121.h"
++#include "esp_lcd_touch_gt911.h"
++#include "esp_lcd_touch_st7123.h"
+ 
+ static const char *TAG = "board_tab5_display";
+ 
+@@ -52,11 +60,104 @@ i2c_master_bus_handle_t board_i2c_get_handle(void)
+     return bsp_i2c_get_handle();
+ }
+ 
++/* EspHub: the espressif/m5stack_tab5 BSP knows the ILI9881C and ST7123 panels only, so an ST7121
++ * unit would take its ST7123 path. Detect the panel as M5Stack's Tab5 BSP does (M5Tab5-UserDemo
++ * 47f05d01, bsp_detect_display_type): a GT911 at 0x14 means ILI9881C; otherwise the touch controller
++ * at 0x55 reports firmware 1 on ST7121. ILI9881C and ST7123 units keep the BSP path. */
++static bool tab5_panel_is_st7121(void)
++{
++    if (bsp_i2c_init() != ESP_OK) {
++        return false;
++    }
++    i2c_master_bus_handle_t bus = bsp_i2c_get_handle();
++    bsp_feature_enable(BSP_FEATURE_TOUCH, true);
++    vTaskDelay(pdMS_TO_TICKS(500)); /* as the BSP's own panel probe */
++    if (i2c_master_probe(bus, ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP, 50) == ESP_OK ||
++        i2c_master_probe(bus, ESP_LCD_TOUCH_IO_I2C_ST7123_ADDRESS, 50) != ESP_OK) {
++        return false;
++    }
++    esp_lcd_panel_io_handle_t io = NULL;
++    esp_lcd_panel_io_i2c_config_t io_cfg = ESP_LCD_TOUCH_IO_I2C_ST7123_CONFIG();
++    uint8_t fw_version = 0;
++    if (esp_lcd_new_panel_io_i2c(bus, &io_cfg, &io) == ESP_OK) {
++        esp_lcd_panel_io_rx_param(io, 0x0000, &fw_version, 1);
++        esp_lcd_panel_io_del(io);
++    }
++    return fw_version == 1;
++}
++
++/* ST7121 settings from the same BSP (bsp_display_new_with_handles_to_st7123): 965 Mbps DSI, 70 MHz
++ * DPI, ST7121 vsync timing, 24-bit panel and the driver's own init sequence. */
++static esp_err_t tab5_st7121_create(board_lcd_handles_t *out_handles)
++{
++    ESP_RETURN_ON_ERROR(bsp_feature_enable(BSP_FEATURE_LCD, true), TAG, "LCD power failed");
++    ESP_RETURN_ON_ERROR(bsp_display_brightness_init(), TAG, "brightness init failed");
++    esp_ldo_channel_handle_t phy_ldo = NULL;
++    const esp_ldo_channel_config_t ldo_cfg = {
++        .chan_id = BSP_MIPI_DSI_PHY_PWR_LDO_CHAN,
++        .voltage_mv = BSP_MIPI_DSI_PHY_PWR_LDO_VOLTAGE_MV,
++    };
++    ESP_RETURN_ON_ERROR(esp_ldo_acquire_channel(&ldo_cfg, &phy_ldo), TAG, "DSI PHY power failed");
++
++    esp_lcd_dsi_bus_handle_t dsi_bus = NULL;
++    const esp_lcd_dsi_bus_config_t bus_cfg = {
++        .bus_id = 0,
++        .num_data_lanes = BSP_LCD_MIPI_DSI_LANE_NUM,
++        .lane_bit_rate_mbps = 965,
++    };
++    ESP_RETURN_ON_ERROR(esp_lcd_new_dsi_bus(&bus_cfg, &dsi_bus), TAG, "DSI bus failed");
++    const esp_lcd_dbi_io_config_t dbi_cfg = {
++        .virtual_channel = 0,
++        .lcd_cmd_bits = 8,
++        .lcd_param_bits = 8,
++    };
++    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_io_dbi(dsi_bus, &dbi_cfg, &out_handles->io), TAG, "panel IO failed");
++
++    const esp_lcd_dpi_panel_config_t dpi_cfg = {
++        .virtual_channel = 0,
++        .dpi_clk_src = MIPI_DSI_DPI_CLK_SRC_DEFAULT,
++        .dpi_clock_freq_mhz = 70,
++        .in_color_format = LCD_COLOR_FMT_RGB565,
++        .num_fbs = CONFIG_BSP_LCD_DPI_BUFFER_NUMS,
++        .video_timing = {
++            .h_size = BSP_LCD_H_RES,
++            .v_size = BSP_LCD_V_RES,
++            .hsync_back_porch = 40,
++            .hsync_pulse_width = 2,
++            .hsync_front_porch = 40,
++            .vsync_back_porch = 24,
++            .vsync_pulse_width = 20,
++            .vsync_front_porch = 200,
++        },
++#if CONFIG_BSP_LCD_USE_DMA2D
++        .flags.use_dma2d = true,
++#endif
++    };
++    const st7121_vendor_config_t vendor_cfg = {
++        .mipi_config = { .dsi_bus = dsi_bus, .dpi_config = &dpi_cfg },
++    };
++    const esp_lcd_panel_dev_config_t panel_cfg = {
++        .reset_gpio_num = BSP_LCD_RST,
++        .rgb_ele_order = BSP_LCD_COLOR_SPACE,
++        .bits_per_pixel = 24,
++        .vendor_config = (void *)&vendor_cfg,
++    };
++    ESP_RETURN_ON_ERROR(esp_lcd_new_panel_st7121(out_handles->io, &panel_cfg, &out_handles->panel), TAG,
++                        "ST7121 panel failed");
++    esp_lcd_panel_reset(out_handles->panel);
++    esp_lcd_panel_init(out_handles->panel);
++    ESP_LOGI(TAG, "ST7121 panel ready");
++    return ESP_OK;
++}
++
+ esp_err_t board_display_create(board_lcd_handles_t *out_handles)
+ {
+     if (out_handles == NULL) {
+         return ESP_ERR_INVALID_ARG;
+     }
++    if (tab5_panel_is_st7121()) {
++        return tab5_st7121_create(out_handles);
++    }
+ 
+     const bsp_display_config_t bsp_disp_cfg = {
+         .dsi_bus = {
 diff --git a/components/board_config/idf_component.yml b/components/board_config/idf_component.yml
 index 6f4e68e..502bf2f 100644
 --- a/components/board_config/idf_component.yml
