@@ -20,10 +20,20 @@ index f8e4d80..2c0d318 100644
      // netif + event loop — ignore already-initialized errors
      esp_netif_init();
 diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
-index a0ac16a..b251123 100644
+index a0ac16a..478852c 100644
 --- a/main/CMakeLists.txt
 +++ b/main/CMakeLists.txt
-@@ -17,7 +17,6 @@ idf_component_register(
+@@ -6,7 +6,8 @@ set(EXTRA_REQUIRES "")
+ 
+ if(BOARD STREQUAL "tab5")
+     set(BOARD_SRC "board_m5stack_tab5.c")
+-    list(APPEND EXTRA_REQUIRES esp_codec_dev esp_lcd_touch_st7123 esp_lcd_st7123 esp_driver_ppa)
++    list(APPEND EXTRA_REQUIRES esp_codec_dev esp_lcd_touch_st7123 esp_lcd_st7123 esp_driver_ppa
++        esp_lcd_st7121 esp_lcd_ili9881c esp_lcd_touch_gt911)
+ else()
+     set(BOARD_SRC "board_waveshare_p4_720.c")
+     list(APPEND EXTRA_REQUIRES esp_lcd_st7703 es8311)
+@@ -17,7 +18,6 @@ idf_component_register(
          "main.c"
          ${BOARD_SRC}
          "wifi.c"
@@ -31,7 +41,7 @@ index a0ac16a..b251123 100644
          "radio_browser.c"
          "stream.c"
          "mp3_decoder.c"
-@@ -45,5 +44,9 @@ idf_component_register(
+@@ -45,5 +45,9 @@ idf_component_register(
          esp_app_format
          esp_partition
          app_update
@@ -41,11 +51,184 @@ index a0ac16a..b251123 100644
 +
 +# EspHub's entry point starts the agent, then calls the radio's app_main under this name.
 +set_source_files_properties(main.c PROPERTIES COMPILE_DEFINITIONS "app_main=webradio_main")
+diff --git a/main/board_m5stack_tab5.c b/main/board_m5stack_tab5.c
+index 83be3da..ff397fa 100644
+--- a/main/board_m5stack_tab5.c
++++ b/main/board_m5stack_tab5.c
+@@ -33,6 +33,9 @@
+ #include "esp_lcd_panel_io.h"
+ #include "esp_lcd_st7123.h"
+ #include "esp_lcd_touch_st7123.h"
++#include "esp_lcd_st7121.h"
++#include "esp_lcd_ili9881c.h"
++#include "esp_lcd_touch_gt911.h"
+ #include "esp_ldo_regulator.h"
+ #include "esp_codec_dev.h"
+ #include "esp_codec_dev_defaults.h"
+@@ -174,6 +177,16 @@ static const st7123_lcd_init_cmd_t s_st7123_init[] = {
+     {0x35, (uint8_t[]){0x00}, 1, 100},
+ };
+ 
++// EspHub: Tab5 units ship with one of three panels. Detect it as M5Stack's Tab5 BSP does
++// (M5Tab5-UserDemo 47f05d01, m5stack_tab5.c, MIT): a GT911 touch controller at 0x14 means an
++// ILI9881C panel; otherwise the touch controller at 0x55 reports firmware 1 on ST7121 and 3 on
++// ST7123 (ST7123 for any other answer); no touch controller at all means ILI9881C.
++typedef enum { PANEL_ST7123, PANEL_ST7121, PANEL_ILI9881C } panel_type_t;
++static panel_type_t s_panel_type;
++
++// ILI9881C init sequence from M5Stack's Tab5 BSP, copied next to this file at build time.
++#include "tab5_ili9881_init_data.c"
++
+ // ── PI4IOE5V6408 IO expanders: power rails + LCD/touch reset ──────────────
+ static void pi4ioe_init(void)
+ {
+@@ -380,6 +393,33 @@ static void hp_detect_task(void *arg)
+ }
+ 
+ // ── Display (display.h) ──────────────────────────────────────────────────
++static panel_type_t detect_panel(void)
++{
++    if (i2c_master_probe(s_i2c_bus, ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP, 50) == ESP_OK) {
++        return PANEL_ILI9881C;
++    }
++    if (i2c_master_probe(s_i2c_bus, ST7123_TOUCH_I2C_ADDR, 50) != ESP_OK) {
++        return PANEL_ILI9881C;
++    }
++    panel_type_t type = PANEL_ST7123;
++    esp_lcd_panel_io_handle_t io = NULL;
++    esp_lcd_panel_io_i2c_config_t io_cfg = {
++        .dev_addr = ST7123_TOUCH_I2C_ADDR,
++        .scl_speed_hz = 100000,
++        .control_phase_bytes = 1,
++        .lcd_cmd_bits = 16,
++        .flags.disable_control_phase = 1,
++    };
++    uint8_t fw_version = 0;
++    if (esp_lcd_new_panel_io_i2c_v2(s_i2c_bus, &io_cfg, &io) == ESP_OK) {
++        if (esp_lcd_panel_io_rx_param(io, 0x0000, &fw_version, 1) == ESP_OK && fw_version == 1) {
++            type = PANEL_ST7121;
++        }
++        esp_lcd_panel_io_del(io);
++    }
++    return type;
++}
++
+ void display_flush_wait(void) { }
+ 
+ void display_flush(void)
+@@ -435,6 +475,10 @@ void display_init(void)
+     // IO expanders bring up power rails and pulse LCD_RST. Also powers the
+     // ESP32-C6 WLAN rail — must run before esp_hosted_init in the network task.
+     pi4ioe_init();
++    s_panel_type = detect_panel();
++    const bool ili9881c = s_panel_type == PANEL_ILI9881C;
++    const bool st7121 = s_panel_type == PANEL_ST7121;
++    ESP_LOGI(TAG, "Panel: %s", ili9881c ? "ILI9881C (GT911 touch)" : st7121 ? "ST7121" : "ST7123");
+ 
+     esp_ldo_channel_handle_t phy_ldo = NULL;
+     esp_ldo_channel_config_t ldo_cfg = {
+@@ -466,7 +510,7 @@ void display_init(void)
+         .bus_id = 0,
+         .num_data_lanes = 2,
+         .phy_clk_src = MIPI_DSI_PHY_CLK_SRC_DEFAULT,
+-        .lane_bit_rate_mbps = DSI_LANE_BITRATE,
++        .lane_bit_rate_mbps = ili9881c ? 730 : DSI_LANE_BITRATE,
+     };
+     ESP_ERROR_CHECK(esp_lcd_new_dsi_bus(&dsi_cfg, &dsi_bus));
+ 
+@@ -480,7 +524,7 @@ void display_init(void)
+     esp_lcd_dpi_panel_config_t dpi_cfg = {
+         .virtual_channel = 0,
+         .dpi_clk_src = MIPI_DSI_DPI_CLK_SRC_DEFAULT,
+-        .dpi_clock_freq_mhz = DPI_CLOCK_MHZ,
++        .dpi_clock_freq_mhz = ili9881c ? 60 : DPI_CLOCK_MHZ,
+         .pixel_format = LCD_COLOR_PIXEL_FORMAT_RGB565,
+         .num_fbs = 2,
+         .video_timing = {
+@@ -490,20 +534,47 @@ void display_init(void)
+         },
+         .flags.use_dma2d = true,
+     };
++    // EspHub: the other panels' timings, as in M5Stack's Tab5 BSP.
++    if (ili9881c) {
++        dpi_cfg.video_timing = (esp_lcd_video_timing_t){
++            .h_size = PHYS_W, .v_size = PHYS_H,
++            .hsync_pulse_width = 40, .hsync_back_porch = 140, .hsync_front_porch = 40,
++            .vsync_pulse_width = 4,  .vsync_back_porch = 20,  .vsync_front_porch = 20,
++        };
++    } else if (st7121) {
++        dpi_cfg.video_timing.vsync_pulse_width = 20;
++        dpi_cfg.video_timing.vsync_back_porch  = 24;
++        dpi_cfg.video_timing.vsync_front_porch = 200;
++    }
+ 
+     st7123_vendor_config_t vendor_cfg = {
+         .init_cmds = s_st7123_init,
+         .init_cmds_size = sizeof(s_st7123_init) / sizeof(s_st7123_init[0]),
+         .mipi_config = { .dsi_bus = dsi_bus, .dpi_config = &dpi_cfg, .lane_num = 2 },
+     };
++    st7121_vendor_config_t st7121_cfg = {  // NULL: the driver's own init sequence
++        .mipi_config = { .dsi_bus = dsi_bus, .dpi_config = &dpi_cfg },
++    };
++    ili9881c_vendor_config_t ili9881c_cfg = {
++        .init_cmds = tab5_lcd_ili9881c_specific_init_code_default,
++        .init_cmds_size = sizeof(tab5_lcd_ili9881c_specific_init_code_default) /
++                          sizeof(tab5_lcd_ili9881c_specific_init_code_default[0]),
++        .mipi_config = { .dsi_bus = dsi_bus, .dpi_config = &dpi_cfg, .lane_num = 2 },
++    };
+     const esp_lcd_panel_dev_config_t dev_cfg = {
+         .reset_gpio_num = -1,
+         .rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB,
+         .data_endian = LCD_RGB_DATA_ENDIAN_LITTLE,
+-        .bits_per_pixel = 24,
+-        .vendor_config = (void *)&vendor_cfg,
++        .bits_per_pixel = ili9881c ? 16 : 24,
++        .vendor_config = ili9881c ? (void *)&ili9881c_cfg : st7121 ? (void *)&st7121_cfg : (void *)&vendor_cfg,
+     };
+-    ESP_ERROR_CHECK(esp_lcd_new_panel_st7123(s_panel_io, &dev_cfg, &s_panel));
++    if (ili9881c) {
++        ESP_ERROR_CHECK(esp_lcd_new_panel_ili9881c(s_panel_io, &dev_cfg, &s_panel));
++    } else if (st7121) {
++        ESP_ERROR_CHECK(esp_lcd_new_panel_st7121(s_panel_io, &dev_cfg, &s_panel));
++    } else {
++        ESP_ERROR_CHECK(esp_lcd_new_panel_st7123(s_panel_io, &dev_cfg, &s_panel));
++    }
+     ESP_ERROR_CHECK(esp_lcd_panel_reset(s_panel));
+     ESP_ERROR_CHECK(esp_lcd_panel_init(s_panel));
+     ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(s_panel, true));
+@@ -688,6 +759,27 @@ void audio_test_tone(int duration_ms)
+ esp_err_t board_touch_init(void)
+ {
+     esp_lcd_panel_io_handle_t tp_io = NULL;
++    if (s_panel_type == PANEL_ILI9881C) {
++        // EspHub: ILI9881C units have a GT911 at its backup address, set up as M5Stack's BSP does.
++        esp_lcd_panel_io_i2c_config_t gt_io_cfg = ESP_LCD_TOUCH_IO_I2C_GT911_CONFIG();
++        gt_io_cfg.dev_addr = ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP;
++        gt_io_cfg.scl_speed_hz = 400000;
++        const esp_lcd_touch_config_t gt_cfg = {
++            .x_max = PHYS_W,
++            .y_max = PHYS_H,
++            .rst_gpio_num = GPIO_NUM_NC,
++            .int_gpio_num = ST7123_TOUCH_INT_GPIO,
++        };
++        if (esp_lcd_new_panel_io_i2c_v2(s_i2c_bus, &gt_io_cfg, &tp_io) != ESP_OK ||
++            esp_lcd_touch_new_i2c_gt911(tp_io, &gt_cfg, &s_touch) != ESP_OK) {
++            ESP_LOGE(TAG, "GT911 touch init failed");
++            s_touch = NULL;
++            return ESP_FAIL;
++        }
++        esp_lcd_touch_exit_sleep(s_touch);
++        ESP_LOGI(TAG, "GT911 touch ready @ 0x%02x", ESP_LCD_TOUCH_IO_I2C_GT911_ADDRESS_BACKUP);
++        return ESP_OK;
++    }
+     esp_lcd_panel_io_i2c_config_t tp_io_cfg = {
+         .dev_addr = ST7123_TOUCH_I2C_ADDR,
+         .scl_speed_hz = 400000,
 diff --git a/main/idf_component.tab5.yml b/main/idf_component.tab5.yml
-index 07ff6fe..60f821e 100644
+index 07ff6fe..7fd9600 100644
 --- a/main/idf_component.tab5.yml
 +++ b/main/idf_component.tab5.yml
-@@ -5,8 +5,10 @@ dependencies:
+@@ -5,8 +5,13 @@ dependencies:
    # via esp32-terminal, which runs this exact set.
    espressif/esp_hosted: "==2.12.3"
    espressif/esp_wifi_remote: "==1.5.0"
@@ -60,6 +243,9 @@ index 07ff6fe..60f821e 100644
 +  espressif/esp_lcd_touch_st7123: "==1.0.2"
 +  # EspHub: pinned at the versions these resolved to, with ESP-IDF 5.5.4.
 +  espressif/esp_lcd_touch: "==1.2.1"
++  # EspHub: the other Tab5 panels, at the versions M5Stack's Tab5 BSP uses.
++  espressif/esp_lcd_ili9881c: "==1.0.1"
++  espressif/esp_lcd_touch_gt911: "==1.1.3"
 diff --git a/main/wifi.c b/main/wifi.c
 index 7cd54e8..3c9df0a 100644
 --- a/main/wifi.c
