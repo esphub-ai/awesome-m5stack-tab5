@@ -12,13 +12,14 @@ EspHub projects and firmware examples for the [M5Stack Tab5](https://esphub.ai/b
 
 Tab5's ESP32-P4 has no radio. Wi-Fi runs on the on-board ESP32-C6 through ESP-Hosted over 4-bit SDIO (CLK 12, CMD 13, D0-D3 11/10/9/8, C6 enable GPIO15), so a project adds `espressif/esp_hosted` and `espressif/esp_wifi_remote` and powers the C6 (`WLAN_PWR_EN`, P0 of the PI4IOE5V6408 at 0x44). Tab5X (ESP32-P4 v3.x) is a different board and is not supported here.
 
-## Projects (4)
+## Projects (5)
 
 | Project | Slug | Board | EspHub project ID |
 |---|---|---|---|
 | [DECK//OS Cyberdeck](projects/cyberdeck/) | cyberdeck | m5stack/tab5 | `b104e789-7fe8-4c4d-844d-19db9ef707d2` |
 | [devOS](projects/devos/) | devos | m5stack/tab5 | `3d5451b8-9412-4f0f-890c-d16585f41087` |
 | [Tab5 Factory Demo](projects/tab5-factory-demo/) | tab5-factory-demo | m5stack/tab5 | `33bc0f6e-40ad-4b66-b74c-42c3c7f9869c` |
+| [TinkerTab](projects/tinkertab/) | tinkertab | m5stack/tab5 | `9da34f5b-723f-494d-aa10-a14dcf6b8d2d` |
 | [Web Radio](projects/webradio/) | webradio | m5stack/tab5 | `6b3582ee-860c-4751-88e4-4bbf178b1812` |
 
 ## Build the EspHub app
