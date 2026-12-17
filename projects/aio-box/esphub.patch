@@ -105,6 +105,39 @@ index 6b0b9ca..1da80f7 100644
      if (busy) {
          return ESP_ERR_INVALID_STATE;
      }
+diff --git a/main/storage/usb_storage.c b/main/storage/usb_storage.c
+index 24fc03f..91debf1 100644
+--- a/main/storage/usb_storage.c
++++ b/main/storage/usb_storage.c
+@@ -18,6 +18,28 @@
+ #include "usb/msc_host_vfs.h"
+ #include "usb/usb_host.h"
+ 
++/* EspHub: upstream builds against a locally modified usb_host_msc. Map its two additions onto the
++ * published component: a drive without a readable file system is not mounted, and formatting uses
++ * the component's default FAT format. */
++typedef enum { MSC_HOST_VFS_FORMAT_FAT, MSC_HOST_VFS_FORMAT_EXFAT } msc_host_vfs_format_t;
++
++static esp_err_t msc_host_vfs_register_allow_unmounted(msc_host_device_handle_t device,
++                                                       const char *base_path,
++                                                       const esp_vfs_fat_mount_config_t *mount_config,
++                                                       msc_host_vfs_handle_t *vfs_handle)
++{
++    return msc_host_vfs_register(device, base_path, mount_config, vfs_handle);
++}
++
++static esp_err_t msc_host_vfs_format_ex(msc_host_device_handle_t device,
++                                        const esp_vfs_fat_mount_config_t *mount_config,
++                                        const msc_host_vfs_handle_t vfs_handle,
++                                        msc_host_vfs_format_t format)
++{
++    (void)format;
++    return msc_host_vfs_format(device, mount_config, vfs_handle);
++}
++
+ static const char *TAG = "usb_storage";
+ 
+ enum {
 diff --git a/main/wifi_manager.c b/main/wifi_manager.c
 index b21fafc..b78efd5 100644
 --- a/main/wifi_manager.c
