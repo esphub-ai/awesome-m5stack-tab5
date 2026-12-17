@@ -1,10 +1,30 @@
 {
-  "id": "00000000-0000-4000-8000-000000000000",
-  "name": "M5Music",
-  "description": "EspHub port of Fangbrbr/M5MusicTab5 (commit 79e752b6) for M5Stack Tab5. Draft.",
+  "id": "e8319708-f288-4e2b-8422-2bc50c45c5c1",
+  "name": "M5MusicTab5",
+  "description": "EspHub port of Fangbrbr/M5MusicTab5 (commit 79e752b6) for M5Stack Tab5. A music toolbox with a Chinese and English touch interface and 12 apps: Zen Mode, Ear Trainer, Chord Trainer with a circle of fifths, Tiny Piano, an 8-track drum sequencer, a player for MP3 and MIDI files, an X-Y pad, a metronome, an AI voice assistant, a clock with weather, news and a lunar calendar, a fortune-card game and a voice recorder. A built-in SoundFont synthesizer plays the instruments, MIDI keyboards work over USB-A, Bluetooth LE or UART, and performances are recorded as standard MIDI files. A microSD card holds music, recordings, sequencer patterns, screenshots and custom SoundFonts, and the FTP page in Settings shares the card over the local network; without a card those features are unavailable. The AI assistant uses the Xiaozhi service: bind the device at xiaozhi.me with the six-digit code it shows, then hold the talk button or turn on the \"Hi Miaomiao\" wake word in its settings. Weather, news and the assistant need internet access. M5MusicTab5 keeps one Wi-Fi network of its own: with none saved it starts with the network most recently used in EspHub instead of opening its setup hotspot, and EspHub remembers the networks it joins. It never updates the ESP32-C6 Wi-Fi co-processor firmware. Tab5 (ESP32-P4 v1.x) only.",
   "boards": [
     "m5stack/tab5"
   ],
   "upstream": "https://github.com/Fangbrbr/M5MusicTab5/tree/79e752b6e8f919c8b0cca42819581f110b477fff",
-  "author_id": "fangbrbr"
+  "tags": [
+    "music",
+    "midi",
+    "synthesizer",
+    "education"
+  ],
+  "images": [
+    {
+      "file": "images/cover.png",
+      "is_cover": true
+    },
+    {
+      "file": "images/chord-trainer.png"
+    },
+    {
+      "file": "images/sequencer.png"
+    },
+    {
+      "file": "images/onboarding.png"
+    }
+  ]
 }
