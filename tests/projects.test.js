@@ -60,6 +60,7 @@ test("repository passes full manifest and entrypoint validation", async () => {
     "aio-box",
     "cyberdeck",
     "devos",
+    "gps-navigator",
     "tab5-factory-demo",
     "tinkertab",
     "webradio",
