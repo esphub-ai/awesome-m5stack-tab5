@@ -91,10 +91,10 @@ index 736e617..9058015 100644
  # 版本号统一由顶层 CMakeLists 计算（FW_VERSION 缓存变量），此处仅注入编译宏
  target_compile_definitions(${COMPONENT_LIB} PRIVATE
 diff --git a/main/idf_component.yml b/main/idf_component.yml
-index 20c5383..0c07c42 100644
+index 20c5383..fbee3dc 100644
 --- a/main/idf_component.yml
 +++ b/main/idf_component.yml
-@@ -14,15 +14,19 @@ dependencies:
+@@ -14,15 +14,20 @@ dependencies:
    #   # `public` flag doesn't have an effect dependencies of the `main` component.
    #   # All dependencies of `main` are public by default.
    #   public: true
@@ -121,7 +121,8 @@ index 20c5383..0c07c42 100644
 +  espressif/esp_audio_effects: ==1.3.0~1
 +  espressif/esp-sr: ==2.4.7
 +  esphome/micro-mp3: ==0.4.0
-+  # EspHub: versions pinned to the upstream dependencies.lock, including the LVGL port and LVGL
-+  # release its EEZ Studio UI is generated for.
-+  espressif/esp_lvgl_port: ==2.9.0
++  # EspHub: versions pinned to the upstream dependencies.lock, plus LVGL and its port. The lock has
++  # esp_lvgl_port 2.9.0, which sets esp_lcd's DPI on_frame_buf_complete callback that ESP-IDF
++  # 5.5.4 lacks; 2.8.0 differs from it only there and in CherryUSB HID support.
++  espressif/esp_lvgl_port: ==2.8.0
 +  lvgl/lvgl: ==9.5.0
