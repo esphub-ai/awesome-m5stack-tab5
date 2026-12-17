@@ -22,3 +22,17 @@ endif()
 list(APPEND EXTRA_COMPONENT_DIRS
     "${aio_box_SOURCE_DIR}/aio_box"
     "${aio_box_SOURCE_DIR}/components")
+
+function(eh_configure_upstream_targets)
+    # Upstream builds at -O2. At EspHub's -Os, GCC's truncation and overflow analysis reports more
+    # snprintf/strncpy cases; keep them as warnings instead of failing the build.
+    if(TARGET __idf_aio_box)
+        target_compile_options(__idf_aio_box PRIVATE
+            "-Wno-error=format-truncation"
+            "-Wno-error=format-overflow"
+            "-Wno-error=stringop-truncation"
+            "-Wno-error=stringop-overflow"
+            "-Wno-error=maybe-uninitialized")
+    endif()
+endfunction()
+cmake_language(DEFER CALL eh_configure_upstream_targets)
