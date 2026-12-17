@@ -60,6 +60,7 @@ test("repository passes full manifest and entrypoint validation", async () => {
     "devos",
     "tab5-factory-demo",
     "tinkertab",
+    "webradio",
   ];
   assert.deepEqual(
     projects.map((p) => p.slug),
