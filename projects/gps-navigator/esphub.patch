@@ -38,6 +38,29 @@ index b7acae1..a20a30e 100644
      ESP_ERROR_CHECK(err);
  
      nvs_handle_t h;
+diff --git a/main/board_m5stack_tab5.c b/main/board_m5stack_tab5.c
+index 95fd026..f388989 100644
+--- a/main/board_m5stack_tab5.c
++++ b/main/board_m5stack_tab5.c
+@@ -367,6 +367,9 @@ void board_init(void)
+             .vsync_back_porch  = 8,
+             .vsync_front_porch = 220,
+         },
++        // EspHub builds with ESP-IDF 5.5, where DMA2D is this flag rather than
++        // IDF 6.0's esp_lcd_dpi_panel_enable_dma2d() call.
++        .flags.use_dma2d = 1,
+     };
+ 
+     // 7. ST7123 vendor config
+@@ -389,8 +392,6 @@ void board_init(void)
+     ESP_ERROR_CHECK(esp_lcd_new_panel_st7123(s_panel_io, &dev_cfg, &s_panel));
+     ESP_ERROR_CHECK(esp_lcd_panel_reset(s_panel));
+     ESP_ERROR_CHECK(esp_lcd_panel_init(s_panel));
+-    // IDF 6.0: dpi_panel_config_t.flags.use_dma2d was replaced by this call
+-    ESP_ERROR_CHECK(esp_lcd_dpi_panel_enable_dma2d(s_panel));
+     ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(s_panel, true));
+ 
+     // 7b. Refresh-done notification -- see dpi_refresh_done_cb()/board_lcd_commit().
 diff --git a/main/main.c b/main/main.c
 index 98864d6..b4575c8 100644
 --- a/main/main.c
@@ -51,6 +74,59 @@ index 98864d6..b4575c8 100644
 +    // upstream-only "snapshot" flash partition and would take over USB-Serial-JTAG input.
  #endif
  }
+diff --git a/main/waypoints.c b/main/waypoints.c
+index 881d6e6..6ff040c 100644
+--- a/main/waypoints.c
++++ b/main/waypoints.c
+@@ -6,6 +6,7 @@
+ #include <string.h>
+ 
+ #include "esp_log.h"
++#include "esp_partition.h"
+ #include "nvs.h"
+ #include "nvs_flash.h"
+ 
+@@ -90,23 +91,33 @@ static void store_load(void)
+     nvs_close(h);
+ }
+ 
++// EspHub: its partition table has no "waypoints" partition. The same 64 KiB
++// NVS store lives in the first 64 KiB of the app's own "data" partition.
++#define WPT_SIZE (64 * 1024)
++static esp_partition_t s_wpt_part;
++
+ void waypoints_init(void)
+ {
+-    esp_err_t err = nvs_flash_init_partition(WPT_PARTITION);
+-    if (err == ESP_ERR_NOT_FOUND) {
+-        // Running an app built against a newer partition table than what's
+-        // actually flashed. Degrade rather than crash.
+-        ESP_LOGE(TAG, "no '%s' partition -- saved waypoints disabled this boot", WPT_PARTITION);
++    const esp_partition_t *data = esp_partition_find_first(
++        ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, "data");
++    if (!data || data->size < WPT_SIZE) {
++        ESP_LOGE(TAG, "no 'data' partition -- saved waypoints disabled this boot");
+         return;
+     }
++    s_wpt_part = *data;
++    s_wpt_part.subtype = ESP_PARTITION_SUBTYPE_DATA_NVS;
++    s_wpt_part.size = WPT_SIZE;
++    strlcpy(s_wpt_part.label, WPT_PARTITION, sizeof(s_wpt_part.label));
++
++    esp_err_t err = nvs_flash_init_partition_ptr(&s_wpt_part);
+     if (err != ESP_OK) {
+         // Expected exactly once, on the first boot after this partition was
+         // added: 0x620000 is inside what used to be the 14MB `tiledata`
+         // partition and still holds real tile bytes, so NVS finds garbage
+         // rather than erased flash. See partitions.csv's own note.
+         ESP_LOGW(TAG, "init failed (%s) -- formatting %s", esp_err_to_name(err), WPT_PARTITION);
+-        nvs_flash_erase_partition(WPT_PARTITION);
+-        err = nvs_flash_init_partition(WPT_PARTITION);
++        nvs_flash_erase_partition_ptr(&s_wpt_part);
++        err = nvs_flash_init_partition_ptr(&s_wpt_part);
+     }
+     if (err != ESP_OK) {
+         ESP_LOGE(TAG, "could not mount %s (%s) -- saved waypoints disabled this boot",
 diff --git a/main/wifi_ui_bridge.c b/main/wifi_ui_bridge.c
 index 775bb71..2d753b5 100644
 --- a/main/wifi_ui_bridge.c
