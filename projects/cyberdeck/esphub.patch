@@ -1,0 +1,188 @@
+diff --git a/apps/app_sys/app_sys.c b/apps/app_sys/app_sys.c
+index a84b225..9e548d6 100644
+--- a/apps/app_sys/app_sys.c
++++ b/apps/app_sys/app_sys.c
+@@ -584,7 +584,8 @@ static void refresh(lv_timer_t *t)
+     }
+     lv_label_set_text(s_ui.info[INFO_FW], "DECK//OS v" DECK_VERSION);
+     /* Settings encryption is per device (eFuse key); update signing is built in. */
+-    lv_label_set_text(s_ui.info[INFO_SEC], hal_cfg_encrypted() ? "ENCRYPTED / SIGNED OTA" : "PLAIN / SIGNED OTA");
++    /* EspHub: settings stay plain and updates come from EspHub. */
++    lv_label_set_text(s_ui.info[INFO_SEC], "PLAIN / ESPHUB OTA");
+ 
+     time_t now = time(NULL);
+     struct tm tm;
+diff --git a/components/deck_audio/idf_component.yml b/components/deck_audio/idf_component.yml
+index 5e7a819..cd5fcce 100644
+--- a/components/deck_audio/idf_component.yml
++++ b/components/deck_audio/idf_component.yml
+@@ -1,4 +1,4 @@
+ dependencies:
+   idf: ">=5.4"
+   # ES8388 driver and I2S data path, as used by Espressif's Tab5 BSP.
+-  espressif/esp_codec_dev: "~1.5"
++  espressif/esp_codec_dev: "1.5.11" # EspHub: pinned
+diff --git a/components/deck_hal/hal_tab5.cpp b/components/deck_hal/hal_tab5.cpp
+index 8095fbe..f836a98 100644
+--- a/components/deck_hal/hal_tab5.cpp
++++ b/components/deck_hal/hal_tab5.cpp
+@@ -613,7 +613,17 @@ static esp_err_t sec_cfg(esp_efuse_block_t blk, bool generate, nvs_sec_cfg_t *cf
+     return err;
+ }
+ 
++/* EspHub: eh_agent_start() has opened the NVS partition, which also holds the EspHub
++ * registration and saved networks. Settings stay plain there: no eFuse key is burned and the
++ * partition is never erased. The encrypted path below is kept but not used. */
+ static void nvs_init(void)
++{
++    s_nvs_encrypted = false;
++    s_nvs_ok = nvs_flash_init_partition(NVS_PART) == ESP_OK &&
++               nvs_open_from_partition(NVS_PART, "deck", NVS_READWRITE, &s_nvs) == ESP_OK;
++}
++
++[[maybe_unused]] static void nvs_init_encrypted(void)
+ {
+     static kv_t kv[MIGRATE_MAX];
+     int migrated = -1; /* entries waiting to be written back, or -1 */
+diff --git a/components/deck_net/CMakeLists.txt b/components/deck_net/CMakeLists.txt
+index e82626e..cccd7ea 100644
+--- a/components/deck_net/CMakeLists.txt
++++ b/components/deck_net/CMakeLists.txt
+@@ -2,5 +2,5 @@ idf_component_register(
+     SRCS "net_tab5.c" "net_tools.c"
+     INCLUDE_DIRS "include"
+     REQUIRES lvgl__lvgl
+-    PRIV_REQUIRES deck_hal lwip espressif__mdns esp_wifi esp_netif esp_event esp_timer esp_http_client esp-tls mbedtls json
++    PRIV_REQUIRES eh_agent deck_hal lwip espressif__mdns esp_wifi esp_netif esp_event esp_timer esp_http_client esp-tls mbedtls json
+ )
+diff --git a/components/deck_net/net_tab5.c b/components/deck_net/net_tab5.c
+index 3b032b3..33790fd 100644
+--- a/components/deck_net/net_tab5.c
++++ b/components/deck_net/net_tab5.c
+@@ -12,6 +12,7 @@
+ #include <time.h>
+ 
+ #include "deck_hal.h"
++#include "eh_agent.h"
+ #include "lvgl.h"
+ #include "esp_crt_bundle.h"
+ #include "esp_event.h"
+@@ -174,6 +175,22 @@ static void apply_config(const char *ssid, const char *pass)
+ 
+ /* ---- Startup ------------------------------------------------------------- */
+ 
++/* EspHub: the deck keeps one network in its settings. Without one, adopt the network EspHub
++ * used most recently, so a fresh install comes online. A network joined on the deck is learned
++ * by the EspHub agent once it has an IP address. */
++static void esphub_adopt_network(char *pass, size_t n)
++{
++    eh_wifi_config_t nets[EH_WIFI_MAX];
++    if (eh_wifi_list(nets, EH_WIFI_MAX) > 0) {
++        strlcpy(s_ssid, nets[0].ssid, sizeof(s_ssid));
++        strlcpy(pass, nets[0].password, n);
++        hal_cfg_set_str("wifi_ssid", s_ssid);
++        hal_cfg_set_str("wifi_pass", pass);
++        ESP_LOGI(TAG, "using the network saved in EspHub: '%s'", s_ssid);
++    }
++    memset(nets, 0, sizeof(nets)); /* the copies contain passwords */
++}
++
+ static void net_task(void *arg)
+ {
+     (void)arg;
+@@ -191,6 +208,7 @@ static void net_task(void *arg)
+     char pass[65] = "";
+     hal_cfg_get_str("wifi_ssid", s_ssid, sizeof(s_ssid));
+     hal_cfg_get_str("wifi_pass", pass, sizeof(pass));
++    if (!s_ssid[0]) esphub_adopt_network(pass, sizeof(pass));
+     if (s_ssid[0]) apply_config(s_ssid, pass);
+     s_state = s_ssid[0] ? NET_CONNECTING : NET_IDLE;
+     s_ready = true;
+diff --git a/components/deck_ota/ota.c b/components/deck_ota/ota.c
+index 9bf005f..e4510ee 100644
+--- a/components/deck_ota/ota.c
++++ b/components/deck_ota/ota.c
+@@ -56,6 +56,7 @@ static void confirm_cb(void *arg)
+ void ota_init(const char *running_version)
+ {
+     snprintf(s_running, sizeof(s_running), "%s", running_version);
++    return; /* EspHub: no rollback countdown, EspHub installs the app */
+     const esp_partition_t *run = esp_ota_get_running_partition();
+     esp_ota_img_states_t st;
+     if (run && esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY) {
+@@ -142,6 +143,10 @@ static void check_task(void *arg)
+ 
+ void ota_check(bool include_prereleases)
+ {
++    /* EspHub: updates come from EspHub, never from GitHub Releases. */
++    snprintf(s_error, sizeof(s_error), "UPDATES COME FROM ESPHUB");
++    s_state = OTA_ERROR;
++    return;
+     if (s_state == OTA_CHECKING || s_state == OTA_DOWNLOADING || s_state == OTA_REBOOTING) return;
+     if (net_state() != NET_CONNECTED) {
+         fail("no network: join Wi-Fi first");
+@@ -219,6 +224,7 @@ static void install_task(void *arg)
+ 
+ void ota_install(void)
+ {
++    return; /* EspHub: no self-update */
+     if (s_state != OTA_AVAILABLE) return;
+     s_progress = 0;
+     s_state    = OTA_DOWNLOADING;
+diff --git a/components/deck_portal/idf_component.yml b/components/deck_portal/idf_component.yml
+index 42fd017..2f877bc 100644
+--- a/components/deck_portal/idf_component.yml
++++ b/components/deck_portal/idf_component.yml
+@@ -1,3 +1,3 @@
+ dependencies:
+   idf: ">=5.4"
+-  espressif/mdns: "^1.8"
++  espressif/mdns: "1.16.0" # EspHub: pinned
+diff --git a/components/m5_tab5_component/idf_component.yml b/components/m5_tab5_component/idf_component.yml
+index 2e02588..a9fb3d4 100644
+--- a/components/m5_tab5_component/idf_component.yml
++++ b/components/m5_tab5_component/idf_component.yml
+@@ -2,7 +2,7 @@ description: Tab5 board support component for ESP-IDF
+ version: 0.1.0
+ dependencies:
+   espressif/esp_lcd_touch:
+-    version: "^1"
++    version: "1.2.1" # EspHub: pinned
+     public: true
+   espressif/i2c_bus:
+     version: ^1.5.0
+diff --git a/components/m5_tab5_component/src/lvgl_port/lvgl_port_disp.cpp b/components/m5_tab5_component/src/lvgl_port/lvgl_port_disp.cpp
+index 34f82c5..f978042 100644
+--- a/components/m5_tab5_component/src/lvgl_port/lvgl_port_disp.cpp
++++ b/components/m5_tab5_component/src/lvgl_port/lvgl_port_disp.cpp
+@@ -789,7 +789,7 @@ lv_display_t *lvgl_port_add_disp_dsi(const lvgl_disp_cfg_t *disp_cfg, const lvgl
+     // Register DPI panel callbacks
+     esp_lcd_dpi_panel_event_callbacks_t cbs = {};
+     if (dsi_cfg->flags.avoid_tearing) {
+-#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 0)
++#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 5, 5) /* EspHub: IDF 5.5.4 still has on_refresh_done */
+         cbs.on_frame_buf_complete = dpi_panel_refresh_done_cb; /* renamed in IDF 5.5, same slot */
+ #else
+         cbs.on_refresh_done = dpi_panel_refresh_done_cb;
+diff --git a/main/CMakeLists.txt b/main/CMakeLists.txt
+index 9583cb8..c0ceec9 100644
+--- a/main/CMakeLists.txt
++++ b/main/CMakeLists.txt
+@@ -2,3 +2,6 @@ idf_component_register(
+     SRCS "main.c"
+     REQUIRES deck_net deck_ota deck_hal deck_ui deck_core app_term app_notes app_calc app_weather app_player app_files app_sentinel app_sys deck_audio deck_sync json
+ )
++
++# EspHub's entry point starts the agent, then calls DECK//OS's app_main under this name.
++set_source_files_properties(main.c PROPERTIES COMPILE_DEFINITIONS "app_main=cyberdeck_main")
+diff --git a/main/idf_component.yml b/main/idf_component.yml
+index 50ce78e..abd04da 100644
+--- a/main/idf_component.yml
++++ b/main/idf_component.yml
+@@ -4,4 +4,5 @@ dependencies:
+   # Pinned to the versions M5Stack's Tab5 Keyboard demo was validated with.
+   lvgl/lvgl: "9.5.0"
+   espressif/esp_lvgl_port: "2.8.0~1"
+-  espressif/i2c_bus: "^1.5.1"
++  # EspHub: exact versions for the ranges, as resolved with ESP-IDF 5.5.4 on 2026-12-17.
++  espressif/i2c_bus: "1.5.2"
