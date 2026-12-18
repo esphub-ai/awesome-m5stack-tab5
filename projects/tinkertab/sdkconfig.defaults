@@ -4,7 +4,10 @@
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
 CONFIG_SPIRAM_SPEED_200M=y
 CONFIG_SPIRAM_XIP_FROM_PSRAM=y
-CONFIG_CACHE_L2_CACHE_256KB=y
+# Upstream uses a 256 KB L2 cache, which takes 256 KB of the P4's internal RAM. With ESP-IDF
+# 5.5.4 and the EspHub agent that left internal (DMA) RAM exhausted seconds after boot, so the
+# hardware JPEG encoder failed and TinkerTab crashed. The 128 KB default gives that 128 KB back.
+CONFIG_CACHE_L2_CACHE_128KB=y
 CONFIG_CACHE_L2_CACHE_LINE_128B=y
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384
 CONFIG_FREERTOS_HZ=1000
