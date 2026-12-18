@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "eh_agent.h"
+#include "esp_hosted_api.h"
 #include "esp_err.h"
 #include "esp_log.h"
 #include "settings.h"
@@ -48,6 +49,9 @@ static void share_esphub_wifi(void)
 
 void app_main(void)
 {
+    // ESP-Hosted starts here instead of in its global constructor (see the EspHub patch): before
+    // the main task exists there is too little internal RAM for its tasks and buffers.
+    ESP_ERROR_CHECK(esp_hosted_init());
     ESP_ERROR_CHECK(eh_agent_start());
     share_esphub_wifi();
     tinkertab_main();
