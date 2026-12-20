@@ -12,6 +12,14 @@ EspHub projects and firmware examples for the [M5Stack Tab5](https://esphub.ai/b
 
 Tab5's ESP32-P4 has no radio. Wi-Fi runs on the on-board ESP32-C6 through ESP-Hosted over 4-bit SDIO (CLK 12, CMD 13, D0-D3 11/10/9/8, C6 enable GPIO15), so a project adds `espressif/esp_hosted` and `espressif/esp_wifi_remote` and powers the C6 (`WLAN_PWR_EN`, P0 of the PI4IOE5V6408 at 0x44). Tab5X (ESP32-P4 v3.x) is a different board and is not supported here.
 
+## Choose a Tab5 project on EspHub
+
+- Check the camera, microphones and sensors with [Tab5 Factory Demo](https://esphub.ai/projects/tab5-factory-demo).
+- Try [TinkerTab](https://esphub.ai/projects/tinkertab) for a voice assistant or [Tab5 AIO Box](https://esphub.ai/projects/tab5-aio-box) for file management and an SSH terminal.
+- For a cyberdeck, [DECK//OS](https://esphub.ai/projects/deck-os-cyberdeck) has a touchscreen launcher. [devOS](https://esphub.ai/projects/devos) requires the Tab5 Keyboard and supports multiple SSH sessions.
+- Practice chords with [M5MusicTab5](https://esphub.ai/projects/m5musictab5) or stream stations with [Web Radio](https://esphub.ai/projects/web-radio).
+- Navigate offline with [GPS Navigator](https://esphub.ai/projects/gps-navigator). It requires the M5Stack GPS Module v2.1. For maps, load tiles onto a microSD card.
+
 ## Projects (8)
 
 | Project | Slug | Board | EspHub project ID |
